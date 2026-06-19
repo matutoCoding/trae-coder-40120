@@ -30,6 +30,18 @@ export interface Order {
   arrived: boolean
 }
 
+export type CleaningStatus = 'pending' | 'in_progress' | 'done'
+
+export interface CleaningTask {
+  id: string
+  roomId: string
+  orderId: string
+  startTime: string
+  endTime: string
+  status: CleaningStatus
+  createdAt: string
+}
+
 export interface FrontDesk {
   id: string
   name: string

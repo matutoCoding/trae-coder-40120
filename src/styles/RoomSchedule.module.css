@@ -733,6 +733,27 @@
   border: 1px dashed #3b82f6;
 }
 
+.cleaningStatus_pending {
+  background: #fef9c3;
+  color: #854d0e;
+  border: 1px dashed #ca8a04;
+  cursor: pointer;
+}
+
+.cleaningStatus_in_progress {
+  background: linear-gradient(135deg, #93c5fd, #60a5fa);
+  color: #1e40af;
+  border: 1px solid #3b82f6;
+  cursor: pointer;
+}
+
+.cleaningStatus_done {
+  background: #e5e7eb;
+  color: #6b7280;
+  border: 1px solid #d1d5db;
+  opacity: 0.6;
+}
+
 .cleaningBtn {
   padding: 2px 8px;
   font-size: 11px;

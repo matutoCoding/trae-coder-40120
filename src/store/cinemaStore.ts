@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { v4 as uuidv4 } from 'uuid'
 import dayjs from 'dayjs'
-import type { Room, Order, FrontDesk, Movie, RoomStatus, OrderStatus } from '../types'
+import type { Room, Order, FrontDesk, Movie, RoomStatus, OrderStatus, CleaningTask, CleaningStatus } from '../types'
 
 const STORAGE_KEY = 'cinema-manager-data'
 
@@ -10,6 +10,7 @@ interface PersistedState {
   orders: Order[]
   frontDesks: FrontDesk[]
   movies: Movie[]
+  cleaningTasks: CleaningTask[]
   queueCounter: number
 }
 
@@ -23,6 +24,9 @@ function loadPersistedState(): PersistedState | null {
           ...o,
           arrived: o.arrived ?? false,
         }))
+      }
+      if (!data.cleaningTasks) {
+        data.cleaningTasks = []
       }
       return data
     }
@@ -40,7 +44,7 @@ const defaultRooms: Room[] = [
   { id: 'r1', name: '星空厅', capacity: 2, equipment: ['4K投影', '5.1声道', '真皮沙发'], status: 'idle', hourlyRate: 88, level: 1 },
   { id: 'r2', name: '月光厅', capacity: 2, equipment: ['4K投影', '5.1声道', '真皮沙发'], status: 'idle', hourlyRate: 88, level: 1 },
   { id: 'r3', name: '暖阳厅', capacity: 4, equipment: ['4K投影', '7.1声道', '豪华沙发'], status: 'idle', hourlyRate: 128, level: 2 },
-  { id: 'r4', name: '清风厅', capacity: 4, equipment: ['4K投影', '7.1声道', '豪华沙发'], status: 'cleaning', hourlyRate: 128, level: 2 },
+  { id: 'r4', name: '清风厅', capacity: 4, equipment: ['4K投影', '7.1声道', '豪华沙发'], status: 'idle', hourlyRate: 128, level: 2 },
   { id: 'r5', name: '星辰厅', capacity: 6, equipment: ['激光投影', '7.1声道', 'VIP座椅'], status: 'idle', hourlyRate: 188, level: 3 },
   { id: 'r6', name: '帝王厅', capacity: 8, equipment: ['激光投影', '杜比全景声', '豪华包厢'], status: 'maintenance', hourlyRate: 288, level: 4 },
 ]
@@ -64,13 +68,14 @@ const defaultMovies: Movie[] = [
 
 const persisted = loadPersistedState()
 
-const CLEANING_DURATION = 30
+const DEFAULT_CLEANING_MINUTES = 30
 
 interface CinemaState {
   rooms: Room[]
   orders: Order[]
   frontDesks: FrontDesk[]
   movies: Movie[]
+  cleaningTasks: CleaningTask[]
   queueCounter: number
   addRoom: (room: Omit<Room, 'id'>) => void
   updateRoom: (id: string, updates: Partial<Room>) => void
@@ -86,7 +91,8 @@ interface CinemaState {
   assignFrontDeskToOrder: (orderId: string, frontDeskId: string) => void
   startOrder: (orderId: string) => void
   completeOrder: (orderId: string) => void
-  completeCleaning: (roomId: string) => void
+  startCleaning: (taskId: string) => void
+  completeCleaningTask: (taskId: string) => void
   cancelOrder: (orderId: string) => void
   markArrived: (orderId: string) => void
   autoAssignRoom: (orderId: string) => string | null
@@ -98,15 +104,17 @@ interface CinemaState {
   getDeskQueueLength: (deskId: string) => number
   rescheduleOrder: (orderId: string, newStartTime: string) => { success: boolean; message: string; roomId?: string }
   getOrderById: (orderId: string) => Order | undefined
-  getRoomCleaningInfo: (roomId: string) => { orderId: string; startTime: string; endTime: string } | null
+  getRoomCleaningTasks: (roomId: string, date?: string) => CleaningTask[]
+  getActiveCleaningTask: (roomId: string) => CleaningTask | null
 }
 
-function doPersist(state: { rooms: Room[]; orders: Order[]; frontDesks: FrontDesk[]; movies: Movie[]; queueCounter: number }) {
+function doPersist(state: { rooms: Room[]; orders: Order[]; frontDesks: FrontDesk[]; movies: Movie[]; cleaningTasks: CleaningTask[]; queueCounter: number }) {
   persistState({
     rooms: state.rooms,
     orders: state.orders,
     frontDesks: state.frontDesks,
     movies: state.movies,
+    cleaningTasks: state.cleaningTasks,
     queueCounter: state.queueCounter,
   })
 }
@@ -116,6 +124,7 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
   orders: persisted?.orders ?? [],
   frontDesks: persisted?.frontDesks ?? defaultFrontDesks,
   movies: persisted?.movies ?? defaultMovies,
+  cleaningTasks: persisted?.cleaningTasks ?? [],
   queueCounter: persisted?.queueCounter ?? 0,
 
   addRoom: (room) =>
@@ -204,6 +213,11 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
       doPersist({ ...state, ...newState })
       return newState
     })
+
+    if (!isFutureBooking) {
+      get().autoAssignFrontDesk(newOrder.id)
+    }
+
     return newOrder.id
   },
 
@@ -256,6 +270,11 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
         rooms: state.rooms.map((r) =>
           r.id === order.roomId ? { ...r, status: 'occupied' as RoomStatus } : r
         ),
+        frontDesks: state.frontDesks.map((d) =>
+          d.currentOrderId === null && order.frontDeskId === d.id
+            ? { ...d, currentOrderId: orderId }
+            : d
+        ),
       }
       doPersist({ ...state, ...newState })
       return newState
@@ -265,16 +284,30 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
   completeOrder: (orderId) => {
     set((state) => {
       const order = state.orders.find((o) => o.id === orderId)
-      if (!order) return state
-      const hasMoreOrdersInRoom = state.orders.some(
+      if (!order || !order.roomId || !order.endTime) return state
+
+      const hasMorePlayingInRoom = state.orders.some(
         (o) => o.roomId === order.roomId && o.id !== orderId && o.status === 'playing'
       )
+
+      const newTask: CleaningTask | null = hasMorePlayingInRoom
+        ? null
+        : {
+            id: uuidv4(),
+            roomId: order.roomId,
+            orderId: order.id,
+            startTime: order.endTime,
+            endTime: dayjs(order.endTime).add(DEFAULT_CLEANING_MINUTES, 'minute').toISOString(),
+            status: 'pending',
+            createdAt: dayjs().toISOString(),
+          }
+
       const newState = {
         orders: state.orders.map((o) =>
           o.id === orderId ? { ...o, status: 'completed' as OrderStatus } : o
         ),
         rooms: state.rooms.map((r) =>
-          r.id === order.roomId && !hasMoreOrdersInRoom
+          r.id === order.roomId && !hasMorePlayingInRoom
             ? { ...r, status: 'cleaning' as RoomStatus }
             : r
         ),
@@ -283,19 +316,44 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
             ? { ...d, currentOrderId: null, servedToday: d.servedToday + 1 }
             : d
         ),
+        cleaningTasks: newTask ? [...state.cleaningTasks, newTask] : state.cleaningTasks,
       }
       doPersist({ ...state, ...newState })
       return newState
     })
   },
 
-  completeCleaning: (roomId) => {
+  startCleaning: (taskId) => {
     set((state) => {
-      const room = state.rooms.find((r) => r.id === roomId)
-      if (!room || room.status !== 'cleaning') return state
+      const task = state.cleaningTasks.find((t) => t.id === taskId)
+      if (!task || task.status !== 'pending') return state
       const newState = {
+        cleaningTasks: state.cleaningTasks.map((t) =>
+          t.id === taskId ? { ...t, status: 'in_progress' as CleaningStatus } : t
+        ),
+      }
+      doPersist({ ...state, ...newState })
+      return newState
+    })
+  },
+
+  completeCleaningTask: (taskId) => {
+    set((state) => {
+      const task = state.cleaningTasks.find((t) => t.id === taskId)
+      if (!task || task.status === 'done') return state
+      const hasMorePendingOrInProgress = state.cleaningTasks.some(
+        (t) => t.roomId === task.roomId && t.id !== taskId && t.status !== 'done'
+      )
+      const newState = {
+        cleaningTasks: state.cleaningTasks.map((t) =>
+          t.id === taskId
+            ? { ...t, status: 'done' as CleaningStatus, endTime: dayjs().toISOString() }
+            : t
+        ),
         rooms: state.rooms.map((r) =>
-          r.id === roomId ? { ...r, status: 'idle' as RoomStatus } : r
+          r.id === task.roomId && !hasMorePendingOrInProgress
+            ? { ...r, status: 'idle' as RoomStatus }
+            : r
         ),
       }
       doPersist({ ...state, ...newState })
@@ -313,12 +371,30 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
       let newRoomStatus: RoomStatus = 'idle'
       if (roomCurrentOrders.some((o) => o.status === 'playing')) {
         newRoomStatus = 'occupied'
-      } else if (roomCurrentOrders.length > 0) {
-        newRoomStatus = 'idle'
       }
       const roomWasOccupied = order.status === 'playing'
       if (roomWasOccupied && !roomCurrentOrders.some((o) => o.status === 'playing')) {
         newRoomStatus = 'cleaning'
+        const newTask: CleaningTask = {
+          id: uuidv4(),
+          roomId: order.roomId!,
+          orderId: order.id,
+          startTime: dayjs().toISOString(),
+          endTime: dayjs().add(DEFAULT_CLEANING_MINUTES, 'minute').toISOString(),
+          status: 'pending',
+          createdAt: dayjs().toISOString(),
+        }
+        const newState = {
+          orders: state.orders.map((o) =>
+            o.id === orderId ? { ...o, status: 'cancelled' as OrderStatus } : o
+          ),
+          rooms: state.rooms.map((r) =>
+            r.id === order.roomId ? { ...r, status: newRoomStatus } : r
+          ),
+          cleaningTasks: [...state.cleaningTasks, newTask],
+        }
+        doPersist({ ...state, ...newState })
+        return newState
       }
       const newState = {
         orders: state.orders.map((o) =>
@@ -335,6 +411,8 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
 
   markArrived: (orderId) => {
     set((state) => {
+      const order = state.orders.find((o) => o.id === orderId)
+      if (!order || order.arrived) return state
       const newState = {
         orders: state.orders.map((o) =>
           o.id === orderId ? { ...o, arrived: true } : o
@@ -343,10 +421,15 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
       doPersist({ ...state, ...newState })
       return newState
     })
+
+    const order = get().orders.find((o) => o.id === orderId)
+    if (order && !order.frontDeskId) {
+      get().autoAssignFrontDesk(orderId)
+    }
   },
 
   findBestRoom: (duration, peopleCount, preferredStartTime, excludeOrderId, preferRoomId) => {
-    const { rooms, orders } = get()
+    const { rooms, orders, cleaningTasks } = get()
     const start = preferredStartTime ? dayjs(preferredStartTime) : dayjs()
     const end = start.add(duration, 'minute')
     const now = dayjs()
@@ -376,17 +459,15 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
           dayjs(o.endTime).isAfter(start)
       )
 
-      const cleaningConflicts = !isFutureBooking ? [] : orders.filter(
-        (o) =>
-          o.roomId === room.id &&
-          o.id !== excludeOrderId &&
-          o.status === 'completed' &&
-          o.endTime &&
-          dayjs(o.endTime).isAfter(start) &&
-          dayjs(o.endTime).add(CLEANING_DURATION, 'minute').isAfter(start)
+      const conflictingCleanings = cleaningTasks.filter(
+        (t) =>
+          t.roomId === room.id &&
+          t.status !== 'done' &&
+          dayjs(t.startTime).isBefore(end) &&
+          dayjs(t.endTime).isAfter(start)
       )
 
-      if (conflictingOrders.length > 0 || cleaningConflicts.length > 0) {
+      if (conflictingOrders.length > 0 || conflictingCleanings.length > 0) {
         return { room, score: -1, canFit: false, startTime: start.toISOString(), endTime: end.toISOString() }
       }
 
@@ -588,26 +669,30 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
     return get().orders.find((o) => o.id === orderId)
   },
 
-  getRoomCleaningInfo: (roomId) => {
-    const { orders } = get()
-    const completedOrder = orders
-      .filter((o) => o.roomId === roomId && o.status === 'completed' && o.endTime)
-      .sort((a, b) => dayjs(b.endTime!).diff(dayjs(a.endTime!)))[0]
-
-    if (!completedOrder) return null
-
-    const cleaningStart = dayjs(completedOrder.endTime!)
-    const cleaningEnd = cleaningStart.add(CLEANING_DURATION, 'minute')
-
-    return {
-      orderId: completedOrder.id,
-      startTime: cleaningStart.toISOString(),
-      endTime: cleaningEnd.toISOString(),
+  getRoomCleaningTasks: (roomId, date) => {
+    const { cleaningTasks } = get()
+    let tasks = cleaningTasks.filter((t) => t.roomId === roomId)
+    if (date) {
+      const startOfDay = dayjs(date).startOf('day')
+      const endOfDay = dayjs(date).endOf('day')
+      tasks = tasks.filter(
+        (t) =>
+          dayjs(t.startTime).isBefore(endOfDay) &&
+          dayjs(t.endTime).isAfter(startOfDay)
+      )
     }
+    return tasks
+  },
+
+  getActiveCleaningTask: (roomId) => {
+    const { cleaningTasks } = get()
+    return cleaningTasks
+      .filter((t) => t.roomId === roomId && t.status !== 'done')
+      .sort((a, b) => dayjs(a.startTime).diff(dayjs(b.startTime)))[0] || null
   },
 
   rescheduleOrder: (orderId, newStartTime) => {
-    const { orders, findBestRoom, rooms } = get()
+    const { orders, findBestRoom } = get()
     const order = orders.find((o) => o.id === orderId)
 
     if (!order) {
