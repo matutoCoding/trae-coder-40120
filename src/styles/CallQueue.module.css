@@ -443,3 +443,41 @@
 .emptyState p {
   font-size: 14px;
 }
+
+.deskLoad {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 8px;
+}
+
+.loadLabel {
+  font-size: 11px;
+  color: #999;
+}
+
+.loadValue {
+  font-size: 16px;
+  font-weight: 700;
+  color: #6366f1;
+}
+
+.assignedTag {
+  font-size: 10px;
+  padding: 1px 6px;
+  background: #dbeafe;
+  color: #2563eb;
+  border-radius: 3px;
+  margin-left: 6px;
+  font-weight: 500;
+}
+
+.roomTag {
+  color: #6366f1;
+  font-weight: 500;
+}
+
+.timeTag {
+  color: #f59e0b;
+  font-weight: 500;
+}

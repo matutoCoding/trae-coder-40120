@@ -3,6 +3,60 @@ import { v4 as uuidv4 } from 'uuid'
 import dayjs from 'dayjs'
 import type { Room, Order, FrontDesk, Movie, RoomStatus, OrderStatus } from '../types'
 
+const STORAGE_KEY = 'cinema-manager-data'
+
+interface PersistedState {
+  rooms: Room[]
+  orders: Order[]
+  frontDesks: FrontDesk[]
+  movies: Movie[]
+  queueCounter: number
+}
+
+function loadPersistedState(): PersistedState | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) {
+      return JSON.parse(raw)
+    }
+  } catch {}
+  return null
+}
+
+function persistState(state: PersistedState) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+  } catch {}
+}
+
+const defaultRooms: Room[] = [
+  { id: 'r1', name: '星空厅', capacity: 2, equipment: ['4K投影', '5.1声道', '真皮沙发'], status: 'idle', hourlyRate: 88, level: 1 },
+  { id: 'r2', name: '月光厅', capacity: 2, equipment: ['4K投影', '5.1声道', '真皮沙发'], status: 'idle', hourlyRate: 88, level: 1 },
+  { id: 'r3', name: '暖阳厅', capacity: 4, equipment: ['4K投影', '7.1声道', '豪华沙发'], status: 'idle', hourlyRate: 128, level: 2 },
+  { id: 'r4', name: '清风厅', capacity: 4, equipment: ['4K投影', '7.1声道', '豪华沙发'], status: 'cleaning', hourlyRate: 128, level: 2 },
+  { id: 'r5', name: '星辰厅', capacity: 6, equipment: ['激光投影', '7.1声道', 'VIP座椅'], status: 'idle', hourlyRate: 188, level: 3 },
+  { id: 'r6', name: '帝王厅', capacity: 8, equipment: ['激光投影', '杜比全景声', '豪华包厢'], status: 'maintenance', hourlyRate: 288, level: 4 },
+]
+
+const defaultFrontDesks: FrontDesk[] = [
+  { id: 'fd1', name: '1号前台', status: 'active', currentOrderId: null, servedToday: 0 },
+  { id: 'fd2', name: '2号前台', status: 'active', currentOrderId: null, servedToday: 0 },
+  { id: 'fd3', name: '3号前台', status: 'active', currentOrderId: null, servedToday: 0 },
+]
+
+const defaultMovies: Movie[] = [
+  { id: 'm1', title: '星际穿越', duration: 169, genre: '科幻', cover: '', rating: 9.4, year: 2014, description: '一队探险家利用他们针对虫洞的新发现，超越人类太空旅行的极限，从而开始在广袤的宇宙中进行星际航行的故事。' },
+  { id: 'm2', title: '盗梦空间', duration: 148, genre: '科幻', cover: '', rating: 9.3, year: 2010, description: '一位专业的盗贼通过进入目标的梦境来窃取商业机密。' },
+  { id: 'm3', title: '肖申克的救赎', duration: 142, genre: '剧情', cover: '', rating: 9.7, year: 1994, description: '银行家安迪被冤枉杀妻，被判终身监禁，在肖申克监狱里，他结识了瑞德，并用智慧和勇气诠释了希望的真谛。' },
+  { id: 'm4', title: '阿甘正传', duration: 142, genre: '剧情', cover: '', rating: 9.5, year: 1994, description: '一个智商只有75的低能儿阿甘，在母亲的教育下，自强不息，最终傻人有傻福地得到上天眷顾，在多个领域创造奇迹。' },
+  { id: 'm5', title: '泰坦尼克号', duration: 194, genre: '爱情', cover: '', rating: 9.4, year: 1997, description: '1912年，泰坦尼克号从英国南安普顿出发驶往美国纽约，在途中撞上冰山沉没。' },
+  { id: 'm6', title: '千与千寻', duration: 125, genre: '动画', cover: '', rating: 9.4, year: 2001, description: '10岁的千寻与父母一起搬家，途中误入一个神秘的小镇。' },
+  { id: 'm7', title: '霸王别姬', duration: 171, genre: '剧情', cover: '', rating: 9.6, year: 1993, description: '两个京剧演员从小一起长大，经历了中国近半个世纪的风雨变迁。' },
+  { id: 'm8', title: '海上钢琴师', duration: 165, genre: '剧情', cover: '', rating: 9.3, year: 1998, description: '一个被遗弃在船上的婴儿，在船上长大，成为了一名天才钢琴师。' },
+]
+
+const persisted = loadPersistedState()
+
 interface CinemaState {
   rooms: Room[]
   orders: Order[]
@@ -18,7 +72,7 @@ interface CinemaState {
   addFrontDesk: (desk: Omit<FrontDesk, 'id'>) => void
   updateFrontDesk: (id: string, updates: Partial<FrontDesk>) => void
   deleteFrontDesk: (id: string) => void
-  createOrder: (order: Omit<Order, 'id' | 'orderNo' | 'status' | 'createdAt' | 'queueNumber' | 'roomId' | 'frontDeskId' | 'startTime' | 'endTime'>) => string
+  createOrder: (order: Omit<Order, 'id' | 'orderNo' | 'status' | 'createdAt' | 'queueNumber' | 'roomId' | 'frontDeskId'>) => string
   assignRoomToOrder: (orderId: string, roomId: string) => void
   assignFrontDeskToOrder: (orderId: string, frontDeskId: string) => void
   startOrder: (orderId: string) => void
@@ -28,122 +82,90 @@ interface CinemaState {
   autoAssignFrontDesk: (orderId: string) => string | null
   getLeastBusyFrontDesk: () => FrontDesk | null
   balanceFrontDeskLoad: () => { from: string; to: string; orderId: string } | null
-  findBestRoom: (duration: number, peopleCount: number) => Room | null
+  findBestRoom: (duration: number, peopleCount: number, preferredStartTime: string | null) => { room: Room; startTime: string; endTime: string } | null
   getRoomSchedule: (roomId: string, date: string) => Order[]
+  getDeskQueueLength: (deskId: string) => number
 }
 
-const initialRooms: Room[] = [
-  { id: 'r1', name: '星空厅', capacity: 2, equipment: ['4K投影', '5.1声道', '真皮沙发'], status: 'idle', hourlyRate: 88, level: 1 },
-  { id: 'r2', name: '月光厅', capacity: 2, equipment: ['4K投影', '5.1声道', '真皮沙发'], status: 'idle', hourlyRate: 88, level: 1 },
-  { id: 'r3', name: '暖阳厅', capacity: 4, equipment: ['4K投影', '7.1声道', '豪华沙发'], status: 'idle', hourlyRate: 128, level: 2 },
-  { id: 'r4', name: '清风厅', capacity: 4, equipment: ['4K投影', '7.1声道', '豪华沙发'], status: 'cleaning', hourlyRate: 128, level: 2 },
-  { id: 'r5', name: '星辰厅', capacity: 6, equipment: ['激光投影', '7.1声道', 'VIP座椅'], status: 'idle', hourlyRate: 188, level: 3 },
-  { id: 'r6', name: '帝王厅', capacity: 8, equipment: ['激光投影', '杜比全景声', '豪华包厢'], status: 'maintenance', hourlyRate: 288, level: 4 },
-]
-
-const initialFrontDesks: FrontDesk[] = [
-  { id: 'fd1', name: '1号前台', status: 'active', currentOrderId: null, servedToday: 12 },
-  { id: 'fd2', name: '2号前台', status: 'active', currentOrderId: null, servedToday: 8 },
-  { id: 'fd3', name: '3号前台', status: 'active', currentOrderId: null, servedToday: 15 },
-]
-
-const initialMovies: Movie[] = [
-  { id: 'm1', title: '星际穿越', duration: 169, genre: '科幻', cover: '', rating: 9.4, year: 2014, description: '一队探险家利用他们针对虫洞的新发现，超越人类太空旅行的极限，从而开始在广袤的宇宙中进行星际航行的故事。' },
-  { id: 'm2', title: '盗梦空间', duration: 148, genre: '科幻', cover: '', rating: 9.3, year: 2010, description: '一位专业的盗贼通过进入目标的梦境来窃取商业机密。' },
-  { id: 'm3', title: '肖申克的救赎', duration: 142, genre: '剧情', cover: '', rating: 9.7, year: 1994, description: '银行家安迪被冤枉杀妻，被判终身监禁，在肖申克监狱里，他结识了瑞德，并用智慧和勇气诠释了希望的真谛。' },
-  { id: 'm4', title: '阿甘正传', duration: 142, genre: '剧情', cover: '', rating: 9.5, year: 1994, description: '一个智商只有75的低能儿阿甘，在母亲的教育下，自强不息，最终傻人有傻福地得到上天眷顾，在多个领域创造奇迹。' },
-  { id: 'm5', title: '泰坦尼克号', duration: 194, genre: '爱情', cover: '', rating: 9.4, year: 1997, description: '1912年，泰坦尼克号从英国南安普顿出发驶往美国纽约，在途中撞上冰山沉没。' },
-  { id: 'm6', title: '千与千寻', duration: 125, genre: '动画', cover: '', rating: 9.4, year: 2001, description: '10岁的千寻与父母一起搬家，途中误入一个神秘的小镇。' },
-  { id: 'm7', title: '霸王别姬', duration: 171, genre: '剧情', cover: '', rating: 9.6, year: 1993, description: '两个京剧演员从小一起长大，经历了中国近半个世纪的风雨变迁。' },
-  { id: 'm8', title: '海上钢琴师', duration: 165, genre: '剧情', cover: '', rating: 9.3, year: 1998, description: '一个被遗弃在船上的婴儿，在船上长大，成为了一名天才钢琴师。' },
-]
-
-const initialOrders: Order[] = [
-  {
-    id: 'o1',
-    orderNo: 'ORD20240101001',
-    customerName: '张先生',
-    phone: '13800138001',
-    duration: 120,
-    startTime: null,
-    endTime: null,
-    roomId: null,
-    frontDeskId: null,
-    movieIds: ['m1', 'm2'],
-    status: 'queued',
-    createdAt: dayjs().subtract(10, 'minute').toISOString(),
-    peopleCount: 2,
-    queueNumber: 1,
-  },
-  {
-    id: 'o2',
-    orderNo: 'ORD20240101002',
-    customerName: '李女士',
-    phone: '13800138002',
-    duration: 180,
-    startTime: null,
-    endTime: null,
-    roomId: null,
-    frontDeskId: null,
-    movieIds: ['m3'],
-    status: 'queued',
-    createdAt: dayjs().subtract(5, 'minute').toISOString(),
-    peopleCount: 4,
-    queueNumber: 2,
-  },
-]
+function doPersist(state: { rooms: Room[]; orders: Order[]; frontDesks: FrontDesk[]; movies: Movie[]; queueCounter: number }) {
+  persistState({
+    rooms: state.rooms,
+    orders: state.orders,
+    frontDesks: state.frontDesks,
+    movies: state.movies,
+    queueCounter: state.queueCounter,
+  })
+}
 
 export const useCinemaStore = create<CinemaState>((set, get) => ({
-  rooms: initialRooms,
-  orders: initialOrders,
-  frontDesks: initialFrontDesks,
-  movies: initialMovies,
-  queueCounter: 2,
+  rooms: persisted?.rooms ?? defaultRooms,
+  orders: persisted?.orders ?? [],
+  frontDesks: persisted?.frontDesks ?? defaultFrontDesks,
+  movies: persisted?.movies ?? defaultMovies,
+  queueCounter: persisted?.queueCounter ?? 0,
 
   addRoom: (room) =>
-    set((state) => ({
-      rooms: [...state.rooms, { ...room, id: uuidv4() }],
-    })),
+    set((state) => {
+      const newState = { rooms: [...state.rooms, { ...room, id: uuidv4() }] }
+      doPersist({ ...state, ...newState })
+      return newState
+    }),
 
   updateRoom: (id, updates) =>
-    set((state) => ({
-      rooms: state.rooms.map((r) => (r.id === id ? { ...r, ...updates } : r)),
-    })),
+    set((state) => {
+      const newState = { rooms: state.rooms.map((r) => (r.id === id ? { ...r, ...updates } : r)) }
+      doPersist({ ...state, ...newState })
+      return newState
+    }),
 
   deleteRoom: (id) =>
-    set((state) => ({
-      rooms: state.rooms.filter((r) => r.id !== id),
-    })),
+    set((state) => {
+      const newState = { rooms: state.rooms.filter((r) => r.id !== id) }
+      doPersist({ ...state, ...newState })
+      return newState
+    }),
 
   addMovie: (movie) =>
-    set((state) => ({
-      movies: [...state.movies, { ...movie, id: uuidv4() }],
-    })),
+    set((state) => {
+      const newState = { movies: [...state.movies, { ...movie, id: uuidv4() }] }
+      doPersist({ ...state, ...newState })
+      return newState
+    }),
 
   updateMovie: (id, updates) =>
-    set((state) => ({
-      movies: state.movies.map((m) => (m.id === id ? { ...m, ...updates } : m)),
-    })),
+    set((state) => {
+      const newState = { movies: state.movies.map((m) => (m.id === id ? { ...m, ...updates } : m)) }
+      doPersist({ ...state, ...newState })
+      return newState
+    }),
 
   deleteMovie: (id) =>
-    set((state) => ({
-      movies: state.movies.filter((m) => m.id !== id),
-    })),
+    set((state) => {
+      const newState = { movies: state.movies.filter((m) => m.id !== id) }
+      doPersist({ ...state, ...newState })
+      return newState
+    }),
 
   addFrontDesk: (desk) =>
-    set((state) => ({
-      frontDesks: [...state.frontDesks, { ...desk, id: uuidv4() }],
-    })),
+    set((state) => {
+      const newState = { frontDesks: [...state.frontDesks, { ...desk, id: uuidv4() }] }
+      doPersist({ ...state, ...newState })
+      return newState
+    }),
 
   updateFrontDesk: (id, updates) =>
-    set((state) => ({
-      frontDesks: state.frontDesks.map((d) => (d.id === id ? { ...d, ...updates } : d)),
-    })),
+    set((state) => {
+      const newState = { frontDesks: state.frontDesks.map((d) => (d.id === id ? { ...d, ...updates } : d)) }
+      doPersist({ ...state, ...newState })
+      return newState
+    }),
 
   deleteFrontDesk: (id) =>
-    set((state) => ({
-      frontDesks: state.frontDesks.filter((d) => d.id !== id),
-    })),
+    set((state) => {
+      const newState = { frontDesks: state.frontDesks.filter((d) => d.id !== id) }
+      doPersist({ ...state, ...newState })
+      return newState
+    }),
 
   createOrder: (order) => {
     const newCounter = get().queueCounter + 1
@@ -156,161 +178,236 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
       queueNumber: newCounter,
       roomId: null,
       frontDeskId: null,
-      startTime: null,
-      endTime: null,
     }
-    set((state) => ({
-      orders: [...state.orders, newOrder],
-      queueCounter: newCounter,
-    }))
+    set((state) => {
+      const newState = {
+        orders: [...state.orders, newOrder],
+        queueCounter: newCounter,
+      }
+      doPersist({ ...state, ...newState })
+      return newState
+    })
     return newOrder.id
   },
 
   assignRoomToOrder: (orderId, roomId) => {
-    set((state) => ({
-      orders: state.orders.map((o) =>
-        o.id === orderId ? { ...o, roomId, status: 'assigned' } : o
-      ),
-      rooms: state.rooms.map((r) =>
-        r.id === roomId ? { ...r, status: 'occupied' as RoomStatus } : r
-      ),
-    }))
+    set((state) => {
+      const order = state.orders.find((o) => o.id === orderId)
+      const roomUpdates: Partial<Room> = {}
+      if (order?.startTime) {
+        const now = dayjs()
+        const start = dayjs(order.startTime)
+        if (start.isBefore(now) || start.isSame(now)) {
+          roomUpdates.status = 'occupied'
+        }
+      }
+      const newState = {
+        orders: state.orders.map((o) =>
+          o.id === orderId ? { ...o, roomId, status: 'assigned' as OrderStatus } : o
+        ),
+        rooms: state.rooms.map((r) =>
+          r.id === roomId ? { ...r, ...roomUpdates } : r
+        ),
+      }
+      doPersist({ ...state, ...newState })
+      return newState
+    })
   },
 
   assignFrontDeskToOrder: (orderId, frontDeskId) => {
-    set((state) => ({
-      orders: state.orders.map((o) =>
-        o.id === orderId ? { ...o, frontDeskId } : o
-      ),
-      frontDesks: state.frontDesks.map((d) =>
-        d.id === frontDeskId ? { ...d, currentOrderId: orderId } : d
-      ),
-    }))
+    set((state) => {
+      const newState = {
+        orders: state.orders.map((o) =>
+          o.id === orderId ? { ...o, frontDeskId } : o
+        ),
+      }
+      doPersist({ ...state, ...newState })
+      return newState
+    })
   },
 
   startOrder: (orderId) => {
-    const order = get().orders.find((o) => o.id === orderId)
-    if (!order) return
-    const startTime = dayjs().toISOString()
-    const endTime = dayjs().add(order.duration, 'minute').toISOString()
-    set((state) => ({
-      orders: state.orders.map((o) =>
-        o.id === orderId
-          ? { ...o, status: 'playing' as OrderStatus, startTime, endTime }
-          : o
-      ),
-    }))
+    set((state) => {
+      const order = state.orders.find((o) => o.id === orderId)
+      if (!order) return state
+      const newState = {
+        orders: state.orders.map((o) =>
+          o.id === orderId
+            ? { ...o, status: 'playing' as OrderStatus }
+            : o
+        ),
+        rooms: state.rooms.map((r) =>
+          r.id === order.roomId ? { ...r, status: 'occupied' as RoomStatus } : r
+        ),
+      }
+      doPersist({ ...state, ...newState })
+      return newState
+    })
   },
 
   completeOrder: (orderId) => {
-    const order = get().orders.find((o) => o.id === orderId)
-    if (!order) return
-    set((state) => ({
-      orders: state.orders.map((o) =>
-        o.id === orderId ? { ...o, status: 'completed' as OrderStatus } : o
-      ),
-      rooms: state.rooms.map((r) =>
-        r.id === order.roomId ? { ...r, status: 'cleaning' as RoomStatus } : r
-      ),
-      frontDesks: state.frontDesks.map((d) =>
-        d.currentOrderId === orderId
-          ? { ...d, currentOrderId: null, servedToday: d.servedToday + 1 }
-          : d
-      ),
-    }))
+    set((state) => {
+      const order = state.orders.find((o) => o.id === orderId)
+      if (!order) return state
+      const newState = {
+        orders: state.orders.map((o) =>
+          o.id === orderId ? { ...o, status: 'completed' as OrderStatus } : o
+        ),
+        rooms: state.rooms.map((r) =>
+          r.id === order.roomId ? { ...r, status: 'cleaning' as RoomStatus } : r
+        ),
+        frontDesks: state.frontDesks.map((d) =>
+          d.currentOrderId === orderId
+            ? { ...d, currentOrderId: null, servedToday: d.servedToday + 1 }
+            : d
+        ),
+      }
+      doPersist({ ...state, ...newState })
+      return newState
+    })
   },
 
   cancelOrder: (orderId) => {
-    const order = get().orders.find((o) => o.id === orderId)
-    if (!order) return
-    set((state) => ({
-      orders: state.orders.map((o) =>
-        o.id === orderId ? { ...o, status: 'cancelled' as OrderStatus } : o
-      ),
-      rooms: state.rooms.map((r) =>
-        r.id === order.roomId ? { ...r, status: 'idle' as RoomStatus } : r
-      ),
-      frontDesks: state.frontDesks.map((d) =>
-        d.currentOrderId === orderId ? { ...d, currentOrderId: null } : d
-      ),
-    }))
+    set((state) => {
+      const order = state.orders.find((o) => o.id === orderId)
+      if (!order) return state
+      const newState = {
+        orders: state.orders.map((o) =>
+          o.id === orderId ? { ...o, status: 'cancelled' as OrderStatus } : o
+        ),
+        rooms: state.rooms.map((r) =>
+          r.id === order.roomId ? { ...r, status: 'idle' as RoomStatus } : r
+        ),
+      }
+      doPersist({ ...state, ...newState })
+      return newState
+    })
   },
 
-  findBestRoom: (duration, peopleCount) => {
+  findBestRoom: (duration, peopleCount, preferredStartTime) => {
     const { rooms, orders } = get()
-    const now = dayjs()
-    const endTime = now.add(duration, 'minute')
+    const start = preferredStartTime ? dayjs(preferredStartTime) : dayjs()
+    const end = start.add(duration, 'minute')
 
-    const idleRooms = rooms.filter(
-      (r) => r.status === 'idle' && r.capacity >= peopleCount
-    )
+    const idleOrFutureRooms = rooms.filter((r) => r.capacity >= peopleCount)
 
-    if (idleRooms.length === 0) return null
+    if (idleOrFutureRooms.length === 0) return null
 
-    const roomScores = idleRooms.map((room) => {
-      const futureOrders = orders.filter(
+    const roomScores = idleOrFutureRooms.map((room) => {
+      const conflictingOrders = orders.filter(
         (o) =>
           o.roomId === room.id &&
           o.status !== 'completed' &&
           o.status !== 'cancelled' &&
           o.startTime &&
-          dayjs(o.startTime).isAfter(now)
+          o.endTime &&
+          dayjs(o.startTime).isBefore(end) &&
+          dayjs(o.endTime).isAfter(start)
       )
 
-      let nextAvailable = dayjs().add(24, 'hour')
-      futureOrders.forEach((o) => {
-        if (o.startTime && dayjs(o.startTime).isBefore(nextAvailable)) {
-          nextAvailable = dayjs(o.startTime)
-        }
-      })
+      if (conflictingOrders.length > 0) {
+        return { room, score: -1, canFit: false, startTime: start.toISOString(), endTime: end.toISOString() }
+      }
 
-      const gapUntilNext = nextAvailable.diff(now, 'minute')
-      const canFit = gapUntilNext >= duration
+      const nextOrderAfter = orders
+        .filter(
+          (o) =>
+            o.roomId === room.id &&
+            o.status !== 'completed' &&
+            o.status !== 'cancelled' &&
+            o.startTime &&
+            dayjs(o.startTime).isAfter(end)
+        )
+        .sort((a, b) => dayjs(a.startTime!).diff(dayjs(b.startTime!)))
+
+      const gapUntilNext = nextOrderAfter.length > 0
+        ? dayjs(nextOrderAfter[0].startTime!).diff(end, 'minute')
+        : 9999
 
       const capacityFit = room.capacity - peopleCount
-      const score = canFit ? capacityFit * 100 + (24 * 60 - gapUntilNext) : -1
+      const score = capacityFit * 100 + Math.min(gapUntilNext, 600)
 
-      return { room, score, canFit }
+      const roomStatus = room.status
+      const isPhysicallyReady = roomStatus === 'idle' || roomStatus === 'cleaning'
+
+      return { room, score, canFit: isPhysicallyReady, startTime: start.toISOString(), endTime: end.toISOString() }
     })
 
     const validRooms = roomScores.filter((r) => r.canFit)
     if (validRooms.length === 0) return null
 
     validRooms.sort((a, b) => a.score - b.score)
-    return validRooms[0].room
+    return { room: validRooms[0].room, startTime: validRooms[0].startTime, endTime: validRooms[0].endTime }
   },
 
   autoAssignRoom: (orderId) => {
     const order = get().orders.find((o) => o.id === orderId)
     if (!order) return null
 
-    const bestRoom = get().findBestRoom(order.duration, order.peopleCount)
-    if (bestRoom) {
-      get().assignRoomToOrder(orderId, bestRoom.id)
-      return bestRoom.id
+    const result = get().findBestRoom(order.duration, order.peopleCount, order.startTime)
+    if (result) {
+      set((state) => {
+        const newState = {
+          orders: state.orders.map((o) =>
+            o.id === orderId
+              ? { ...o, roomId: result.room.id, status: 'assigned' as OrderStatus, startTime: result.startTime, endTime: result.endTime }
+              : o
+          ),
+        }
+        doPersist({ ...state, ...newState })
+        return newState
+      })
+      return result.room.id
     }
     return null
   },
 
+  getDeskQueueLength: (deskId) => {
+    const { orders } = get()
+    return orders.filter(
+      (o) =>
+        o.frontDeskId === deskId &&
+        (o.status === 'queued' || o.status === 'assigned')
+    ).length
+  },
+
   getLeastBusyFrontDesk: () => {
-    const { frontDesks } = get()
+    const { frontDesks, orders } = get()
     const activeDesks = frontDesks.filter((d) => d.status === 'active')
     if (activeDesks.length === 0) return null
 
-    activeDesks.sort((a, b) => {
-      const aBusy = a.currentOrderId ? 1 : 0
-      const bBusy = b.currentOrderId ? 1 : 0
-      if (aBusy !== bBusy) return aBusy - bBusy
-      return a.servedToday - b.servedToday
+    const desksWithQueue = activeDesks.map((desk) => {
+      const queueLength = orders.filter(
+        (o) =>
+          o.frontDeskId === desk.id &&
+          (o.status === 'queued' || o.status === 'assigned')
+      ).length
+      const isServing = orders.some(
+        (o) => o.frontDeskId === desk.id && o.status === 'playing'
+      )
+      return { desk, totalLoad: queueLength + (isServing ? 1 : 0), queueLength }
     })
 
-    return activeDesks[0]
+    desksWithQueue.sort((a, b) => {
+      if (a.totalLoad !== b.totalLoad) return a.totalLoad - b.totalLoad
+      return a.desk.servedToday - b.desk.servedToday
+    })
+
+    return desksWithQueue[0].desk
   },
 
   autoAssignFrontDesk: (orderId) => {
     const desk = get().getLeastBusyFrontDesk()
     if (desk) {
-      get().assignFrontDeskToOrder(orderId, desk.id)
+      set((state) => {
+        const newState = {
+          orders: state.orders.map((o) =>
+            o.id === orderId ? { ...o, frontDeskId: desk.id } : o
+          ),
+        }
+        doPersist({ ...state, ...newState })
+        return newState
+      })
       return desk.id
     }
     return null
@@ -323,27 +420,38 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
 
     const desksWithQueue = activeDesks.map((desk) => {
       const queueLength = orders.filter(
-        (o) => o.frontDeskId === desk.id && o.status === 'queued'
+        (o) =>
+          o.frontDeskId === desk.id &&
+          (o.status === 'queued' || o.status === 'assigned')
       ).length
-      return { desk, queueLength }
+      const isServing = orders.some(
+        (o) => o.frontDeskId === desk.id && o.status === 'playing'
+      )
+      return { desk, queueLength, totalLoad: queueLength + (isServing ? 1 : 0) }
     })
 
-    desksWithQueue.sort((a, b) => b.queueLength - a.queueLength)
+    desksWithQueue.sort((a, b) => b.totalLoad - a.totalLoad)
     const busiest = desksWithQueue[0]
     const leastBusy = desksWithQueue[desksWithQueue.length - 1]
 
-    if (busiest.queueLength - leastBusy.queueLength >= 2) {
+    if (busiest.totalLoad - leastBusy.totalLoad >= 2) {
       const transferOrder = orders.find(
-        (o) => o.frontDeskId === busiest.desk.id && o.status === 'queued'
+        (o) =>
+          o.frontDeskId === busiest.desk.id &&
+          (o.status === 'queued' || o.status === 'assigned')
       )
       if (transferOrder) {
-        set((state) => ({
-          orders: state.orders.map((o) =>
-            o.id === transferOrder.id
-              ? { ...o, frontDeskId: leastBusy.desk.id }
-              : o
-          ),
-        }))
+        set((state) => {
+          const newState = {
+            orders: state.orders.map((o) =>
+              o.id === transferOrder.id
+                ? { ...o, frontDeskId: leastBusy.desk.id }
+                : o
+            ),
+          }
+          doPersist({ ...state, ...newState })
+          return newState
+        })
         return {
           from: busiest.desk.name,
           to: leastBusy.desk.name,
@@ -365,6 +473,7 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
         o.roomId === roomId &&
         o.startTime &&
         o.endTime &&
+        o.status !== 'cancelled' &&
         dayjs(o.startTime).isBefore(endOfDay) &&
         dayjs(o.endTime).isAfter(startOfDay)
     )

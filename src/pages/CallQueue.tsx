@@ -24,7 +24,7 @@ function CallQueue() {
     return () => clearInterval(timer)
   }, [])
 
-  const queuedOrders = orders.filter(
+  const waitingOrders = orders.filter(
     (o) => o.status === 'queued' || o.status === 'assigned'
   )
   const playingOrders = orders.filter((o) => o.status === 'playing')
@@ -37,8 +37,10 @@ function CallQueue() {
     )
   }
 
-  const getCurrentServing = (deskId: string) => {
-    return orders.find((o) => o.frontDeskId === deskId && o.status === 'playing')
+  const getDeskPlaying = (deskId: string) => {
+    return orders.filter(
+      (o) => o.frontDeskId === deskId && o.status === 'playing'
+    )
   }
 
   const handleCallNext = (deskId: string) => {
@@ -93,8 +95,8 @@ function CallQueue() {
         <div className={styles.statCard}>
           <div className={styles.statIcon}>📋</div>
           <div className={styles.statContent}>
-            <div className={styles.statValue}>{queuedOrders.length}</div>
-            <div className={styles.statLabel}>等候人数</div>
+            <div className={styles.statValue}>{waitingOrders.length}</div>
+            <div className={styles.statLabel}>等候/已分配</div>
           </div>
         </div>
         <div className={styles.statCard}>
@@ -108,8 +110,8 @@ function CallQueue() {
           <div className={styles.statIcon}>⏱️</div>
           <div className={styles.statContent}>
             <div className={styles.statValue}>
-              {queuedOrders.length > 0
-                ? formatWaitTime(queuedOrders[0].createdAt)
+              {waitingOrders.length > 0
+                ? formatWaitTime(waitingOrders[0].createdAt)
                 : '-'}
             </div>
             <div className={styles.statLabel}>最长等候</div>
@@ -119,11 +121,14 @@ function CallQueue() {
 
       <div className={styles.desksGrid}>
         {frontDesks.map((desk) => {
-          const currentServing = getCurrentServing(desk.id)
+          const deskPlaying = getDeskPlaying(desk.id)
+          const currentServing = deskPlaying.length > 0 ? deskPlaying[0] : null
           const deskQueue = getDeskQueue(desk.id)
           const room = currentServing
             ? rooms.find((r) => r.id === currentServing.roomId)
             : null
+
+          const totalLoad = deskQueue.length + deskPlaying.length
 
           return (
             <div
@@ -142,6 +147,10 @@ function CallQueue() {
                   >
                     {desk.status === 'active' ? '在岗' : '离岗'}
                   </span>
+                </div>
+                <div className={styles.deskLoad}>
+                  <span className={styles.loadLabel}>负载</span>
+                  <span className={styles.loadValue}>{totalLoad}</span>
                 </div>
                 <button
                   className={styles.toggleBtn}
@@ -189,10 +198,10 @@ function CallQueue() {
                           <span className={styles.timeLabel}>剩余时间:</span>
                           <span className={styles.timeValue}>
                             {currentServing.endTime
-                              ? dayjs(currentServing.endTime).diff(
+                              ? Math.max(0, dayjs(currentServing.endTime).diff(
                                   currentTime,
                                   'minute'
-                                ) + '分钟'
+                                )) + '分钟'
                               : '-'}
                           </span>
                         </div>
@@ -222,28 +231,44 @@ function CallQueue() {
                       {deskQueue.length === 0 ? (
                         <div className={styles.emptyQueue}>暂无等候</div>
                       ) : (
-                        deskQueue.slice(0, 3).map((order, idx) => (
-                          <div key={order.id} className={styles.queueItem}>
-                            <div className={styles.queueIndex}>
-                              {idx + 1}
-                            </div>
-                            <div className={styles.queueInfo}>
-                              <div className={styles.queueName}>
-                                {order.customerName}
+                        deskQueue.slice(0, 5).map((order, idx) => {
+                          const orderRoom = rooms.find((r) => r.id === order.roomId)
+                          return (
+                            <div key={order.id} className={styles.queueItem}>
+                              <div className={styles.queueIndex}>
+                                {idx + 1}
                               </div>
-                              <div className={styles.queueMeta}>
-                                {order.peopleCount}人 · {order.duration}分钟
+                              <div className={styles.queueInfo}>
+                                <div className={styles.queueName}>
+                                  {order.customerName}
+                                  {order.status === 'assigned' && (
+                                    <span className={styles.assignedTag}>已分配</span>
+                                  )}
+                                </div>
+                                <div className={styles.queueMeta}>
+                                  {order.peopleCount}人 · {order.duration}分钟
+                                  {orderRoom && (
+                                    <span className={styles.roomTag}>
+                                      · {orderRoom.name}
+                                    </span>
+                                  )}
+                                  {order.startTime && (
+                                    <span className={styles.timeTag}>
+                                      · {dayjs(order.startTime).format('HH:mm')}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className={styles.queueWait}>
+                                等{formatWaitTime(order.createdAt)}
                               </div>
                             </div>
-                            <div className={styles.queueWait}>
-                              等{formatWaitTime(order.createdAt)}
-                            </div>
-                          </div>
-                        ))
+                          )
+                        })
                       )}
-                      {deskQueue.length > 3 && (
+                      {deskQueue.length > 5 && (
                         <div className={styles.moreHint}>
-                          还有 {deskQueue.length - 3} 人在等候...
+                          还有 {deskQueue.length - 5} 人在等候...
                         </div>
                       )}
                     </div>
@@ -275,7 +300,7 @@ function CallQueue() {
           <h3 className={styles.panelTitle}>未分配顾客</h3>
           <div className={styles.unassignedList}>
             {orders
-              .filter((o) => !o.frontDeskId && o.status === 'queued')
+              .filter((o) => !o.frontDeskId && (o.status === 'queued' || o.status === 'assigned'))
               .length === 0 ? (
               <div className={styles.emptyState}>
                 <span className={styles.emptyIcon}>✅</span>
@@ -283,43 +308,55 @@ function CallQueue() {
               </div>
             ) : (
               orders
-                .filter((o) => !o.frontDeskId && o.status === 'queued')
-                .map((order) => (
-                  <div key={order.id} className={styles.unassignedItem}>
-                    <div className={styles.unassignedInfo}>
-                      <div className={styles.unassignedName}>
-                        {order.customerName}
+                .filter((o) => !o.frontDeskId && (o.status === 'queued' || o.status === 'assigned'))
+                .map((order) => {
+                  const orderRoom = rooms.find((r) => r.id === order.roomId)
+                  return (
+                    <div key={order.id} className={styles.unassignedItem}>
+                      <div className={styles.unassignedInfo}>
+                        <div className={styles.unassignedName}>
+                          {order.customerName}
+                          {order.status === 'assigned' && (
+                            <span className={styles.assignedTag}>已分房</span>
+                          )}
+                        </div>
+                        <div className={styles.unassignedMeta}>
+                          {order.peopleCount}人 · {order.duration}分钟 · #{order.queueNumber}
+                          {orderRoom && ` · ${orderRoom.name}`}
+                          {order.startTime && ` · ${dayjs(order.startTime).format('MM/DD HH:mm')}`}
+                        </div>
                       </div>
-                      <div className={styles.unassignedMeta}>
-                        {order.peopleCount}人 · {order.duration}分钟 · #{order.queueNumber}
+                      <div className={styles.unassignedActions}>
+                        <select
+                          className={styles.deskSelect}
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              handleAssignToDesk(order.id, e.target.value)
+                            }
+                          }}
+                        >
+                          <option value="">分配到...</option>
+                          {activeDesks.map((d) => {
+                            const dQueue = getDeskQueue(d.id).length
+                            const dPlaying = getDeskPlaying(d.id).length
+                            return (
+                              <option key={d.id} value={d.id}>
+                                {d.name} (队列{dQueue + dPlaying}人)
+                              </option>
+                            )
+                          })}
+                        </select>
+                        <button
+                          className={styles.autoAssignBtn}
+                          onClick={() => autoAssignFrontDesk(order.id)}
+                        >
+                          智能分配
+                        </button>
                       </div>
                     </div>
-                    <div className={styles.unassignedActions}>
-                      <select
-                        className={styles.deskSelect}
-                        value=""
-                        onChange={(e) => {
-                          if (e.target.value) {
-                            handleAssignToDesk(order.id, e.target.value)
-                          }
-                        }}
-                      >
-                        <option value="">分配到...</option>
-                        {activeDesks.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.name}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        className={styles.autoAssignBtn}
-                        onClick={() => autoAssignFrontDesk(order.id)}
-                      >
-                        智能分配
-                      </button>
-                    </div>
-                  </div>
-                ))
+                  )
+                })
             )}
           </div>
         </div>

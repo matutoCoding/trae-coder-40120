@@ -11,7 +11,11 @@ function AutoAssign() {
     autoAssignRoom,
     findBestRoom,
     assignRoomToOrder,
+    autoAssignFrontDesk,
   } = useCinemaStore()
+
+  const today = dayjs().format('YYYY-MM-DD')
+  const nowTime = dayjs().format('HH:mm')
 
   const [formData, setFormData] = useState({
     customerName: '',
@@ -19,25 +23,33 @@ function AutoAssign() {
     duration: 120,
     peopleCount: 2,
     movieIds: [] as string[],
+    watchDate: today,
+    watchTime: nowTime,
   })
 
   const [assignResult, setAssignResult] = useState<any>(null)
   const [isAssigning, setIsAssigning] = useState(false)
 
-  const idleRooms = rooms.filter((r) => r.status === 'idle')
+  const idleRooms = rooms.filter((r) => r.status === 'idle' || r.status === 'cleaning')
   const queuedOrders = orders.filter((o) => o.status === 'queued')
   const assignedOrders = orders.filter((o) => o.status === 'assigned' || o.status === 'playing')
+
+  const getPreferredStartTime = () => {
+    return `${formData.watchDate}T${formData.watchTime}`
+  }
 
   const simulateAssign = () => {
     setIsAssigning(true)
     setAssignResult(null)
 
     setTimeout(() => {
-      const bestRoom = findBestRoom(formData.duration, formData.peopleCount)
+      const result = findBestRoom(formData.duration, formData.peopleCount, getPreferredStartTime())
       setAssignResult({
-        room: bestRoom,
+        result,
         duration: formData.duration,
         peopleCount: formData.peopleCount,
+        watchDate: formData.watchDate,
+        watchTime: formData.watchTime,
         algorithm: '最佳适应 + 碎片避免',
       })
       setIsAssigning(false)
@@ -53,6 +65,12 @@ function AutoAssign() {
       alert('请输入联系电话')
       return
     }
+    if (!formData.watchDate || !formData.watchTime) {
+      alert('请选择观影日期和时间')
+      return
+    }
+
+    const preferredStart = getPreferredStartTime()
 
     const orderId = createOrder({
       customerName: formData.customerName,
@@ -60,19 +78,28 @@ function AutoAssign() {
       duration: formData.duration,
       peopleCount: formData.peopleCount,
       movieIds: formData.movieIds,
+      startTime: preferredStart,
+      endTime: dayjs(preferredStart).add(formData.duration, 'minute').toISOString(),
     })
 
     const roomId = autoAssignRoom(orderId)
 
+    autoAssignFrontDesk(orderId)
+
     if (roomId) {
       const room = rooms.find((r) => r.id === roomId)
+      const order = useCinemaStore.getState().orders.find((o) => o.id === orderId)
       setAssignResult({
         room,
         orderId,
         duration: formData.duration,
         peopleCount: formData.peopleCount,
+        watchDate: formData.watchDate,
+        watchTime: formData.watchTime,
         algorithm: '最佳适应 + 碎片避免',
         success: true,
+        startTime: order?.startTime,
+        endTime: order?.endTime,
       })
     } else {
       setAssignResult({
@@ -80,9 +107,11 @@ function AutoAssign() {
         orderId,
         duration: formData.duration,
         peopleCount: formData.peopleCount,
+        watchDate: formData.watchDate,
+        watchTime: formData.watchTime,
         algorithm: '最佳适应 + 碎片避免',
         success: false,
-        message: '暂无合适包间，已加入排队',
+        message: '该时段暂无合适包间，已加入排队',
       })
     }
 
@@ -92,6 +121,8 @@ function AutoAssign() {
       duration: 120,
       peopleCount: 2,
       movieIds: [],
+      watchDate: today,
+      watchTime: nowTime,
     })
   }
 
@@ -121,7 +152,7 @@ function AutoAssign() {
           <div className={styles.statIcon}>🟢</div>
           <div className={styles.statContent}>
             <div className={styles.statValue}>{idleRooms.length}</div>
-            <div className={styles.statLabel}>空闲包间</div>
+            <div className={styles.statLabel}>可用包间</div>
           </div>
         </div>
         <div className={styles.statCard}>
@@ -177,6 +208,31 @@ function AutoAssign() {
             </div>
             <div className={styles.formRow}>
               <div className={styles.formGroup}>
+                <label>观影日期</label>
+                <input
+                  type="date"
+                  value={formData.watchDate}
+                  min={today}
+                  onChange={(e) =>
+                    setFormData({ ...formData, watchDate: e.target.value })
+                  }
+                  className={styles.formInput}
+                />
+              </div>
+              <div className={styles.formGroup}>
+                <label>开始时间</label>
+                <input
+                  type="time"
+                  value={formData.watchTime}
+                  onChange={(e) =>
+                    setFormData({ ...formData, watchTime: e.target.value })
+                  }
+                  className={styles.formInput}
+                />
+              </div>
+            </div>
+            <div className={styles.formRow}>
+              <div className={styles.formGroup}>
                 <label>观影时长</label>
                 <select
                   value={formData.duration}
@@ -214,13 +270,23 @@ function AutoAssign() {
               </div>
             </div>
 
+            {formData.watchDate && formData.watchTime && (
+              <div className={styles.timePreview}>
+                <span className={styles.timePreviewIcon}>🕐</span>
+                <span>
+                  观影时段：{formData.watchDate} {formData.watchTime} ~ {dayjs(`${formData.watchDate}T${formData.watchTime}`).add(formData.duration, 'minute').format('HH:mm')}
+                  {' '}({formData.duration}分钟)
+                </span>
+              </div>
+            )}
+
             <div className={styles.algorithmInfo}>
               <div className={styles.algorithmTitle}>
                 <span className={styles.algorithmIcon}>🧠</span>
                 智能分配算法
               </div>
               <div className={styles.algorithmDesc}>
-                采用「最佳适应 + 碎片避免」策略，优先选择容量最接近且时间段最合适的包间，减少资源碎片。
+                采用「最佳适应 + 碎片避免」策略，按指定观影时段查找空闲包间，优先选择容量最接近且时间段最合适的包间，减少资源碎片。
               </div>
             </div>
 
@@ -269,6 +335,16 @@ function AutoAssign() {
                       费用: ¥{Math.round(assignResult.room.hourlyRate * assignResult.duration / 60)}
                     </div>
                   </div>
+                  {(assignResult.startTime || assignResult.result?.startTime) && (
+                    <div className={styles.resultTime}>
+                      <span className={styles.resultLabel}>预约时段:</span>
+                      <span className={styles.resultTimeValue}>
+                        {dayjs(assignResult.startTime || assignResult.result?.startTime).format('YYYY-MM-DD HH:mm')}
+                        {' ~ '}
+                        {dayjs(assignResult.endTime || assignResult.result?.endTime).format('HH:mm')}
+                      </span>
+                    </div>
+                  )}
                   <div className={styles.resultAlgorithm}>
                     <span className={styles.algorithmBadge}>
                       {assignResult.algorithm}
@@ -309,6 +385,11 @@ function AutoAssign() {
                       <div className={styles.queueName}>{order.customerName}</div>
                       <div className={styles.queueMeta}>
                         {order.peopleCount}人 · {order.duration}分钟
+                        {order.startTime && (
+                          <span className={styles.queueTime}>
+                            · {dayjs(order.startTime).format('MM/DD HH:mm')}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className={styles.queueActions}>
@@ -366,28 +447,39 @@ function AutoAssign() {
               </div>
             </div>
             <div className={styles.fragmentTip}>
-              💡 智能分配算法自动将相近时段的订单集中安排，减少碎片化空闲
+              💡 智能分配算法按指定时段匹配，自动将相近时段的订单集中安排，减少碎片化空闲
             </div>
           </div>
 
           <div className={styles.panel}>
-            <h3 className={styles.panelTitle}>空闲包间一览</h3>
+            <h3 className={styles.panelTitle}>可用包间一览</h3>
             <div className={styles.idleRoomList}>
               {idleRooms.length === 0 ? (
                 <div className={styles.emptyState}>
                   <span className={styles.emptyIcon}>😢</span>
-                  <p>暂无空闲包间</p>
+                  <p>暂无可用包间</p>
                 </div>
               ) : (
-                idleRooms.map((room) => (
-                  <div key={room.id} className={styles.idleRoomItem}>
-                    <div className={styles.idleRoomName}>{room.name}</div>
-                    <div className={styles.idleRoomInfo}>
-                      <span>{room.capacity}人</span>
-                      <span>¥{room.hourlyRate}/时</span>
+                idleRooms.map((room) => {
+                  const roomOrders = orders.filter(
+                    (o) =>
+                      o.roomId === room.id &&
+                      o.status !== 'completed' &&
+                      o.status !== 'cancelled' &&
+                      o.startTime &&
+                      dayjs(o.startTime).isAfter(dayjs())
+                  )
+                  return (
+                    <div key={room.id} className={styles.idleRoomItem}>
+                      <div className={styles.idleRoomName}>{room.name}</div>
+                      <div className={styles.idleRoomInfo}>
+                        <span>{room.capacity}人</span>
+                        <span>¥{room.hourlyRate}/时</span>
+                        <span>{roomOrders.length}场预约</span>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  )
+                })
               )}
             </div>
           </div>

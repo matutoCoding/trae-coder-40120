@@ -291,6 +291,10 @@
   background: linear-gradient(135deg, #f59e0b, #f97316);
 }
 
+.assigned {
+  background: linear-gradient(135deg, #6366f1, #818cf8);
+}
+
 .playing {
   background: linear-gradient(135deg, #10b981, #059669);
 }

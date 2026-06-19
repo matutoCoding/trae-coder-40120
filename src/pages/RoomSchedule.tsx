@@ -89,6 +89,8 @@ function RoomSchedule() {
         o.roomId === roomId &&
         o.startTime &&
         o.endTime &&
+        o.status !== 'cancelled' &&
+        o.status !== 'completed' &&
         dayjs(o.startTime).isSame(selectedDate, 'day')
     )
   }
@@ -201,7 +203,7 @@ function RoomSchedule() {
                       key={order.id}
                       className={`${styles.orderBlock} ${styles[order.status]}`}
                       style={getOrderStyle(order)}
-                      title={`${order.customerName} - ${dayjs(order.startTime).format('HH:mm')} ~ ${dayjs(order.endTime).format('HH:mm')}`}
+                      title={`${order.customerName} (${order.status === 'assigned' ? '已预约' : order.status === 'playing' ? '观影中' : order.status === 'queued' ? '排队中' : order.status}) - ${dayjs(order.startTime).format('HH:mm')} ~ ${dayjs(order.endTime).format('HH:mm')}`}
                     >
                       {order.customerName}
                     </div>
