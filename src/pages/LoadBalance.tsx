@@ -21,6 +21,7 @@ function LoadBalance() {
       const queueLength = orders.filter(
         (o) =>
           o.frontDeskId === desk.id &&
+          o.arrived &&
           (o.status === 'queued' || o.status === 'assigned')
       ).length
       const serving = orders.some(

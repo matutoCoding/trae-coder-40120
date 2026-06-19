@@ -27,6 +27,7 @@ export interface Order {
   createdAt: string
   peopleCount: number
   queueNumber: number
+  arrived: boolean
 }
 
 export interface FrontDesk {

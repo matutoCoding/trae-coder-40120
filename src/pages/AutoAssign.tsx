@@ -30,7 +30,7 @@ function AutoAssign() {
   const [assignResult, setAssignResult] = useState<any>(null)
   const [isAssigning, setIsAssigning] = useState(false)
 
-  const idleRooms = rooms.filter((r) => r.status === 'idle' || r.status === 'cleaning')
+  const idleRooms = rooms.filter((r) => r.status === 'idle')
   const queuedOrders = orders.filter((o) => o.status === 'queued')
   const assignedOrders = orders.filter((o) => o.status === 'assigned' || o.status === 'playing')
 

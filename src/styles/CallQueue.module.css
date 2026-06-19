@@ -11,7 +11,7 @@
 
 .statsRow {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 16px;
   margin-bottom: 20px;
 }
@@ -508,4 +508,71 @@
 .timeTag {
   color: #f59e0b;
   font-weight: 500;
+}
+
+.notArrivedSection {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px dashed #e5e7eb;
+}
+
+.notArrivedTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: #6b7280;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.notArrivedList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notArrivedItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 16px;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  opacity: 0.85;
+}
+
+.arrivedBtn {
+  padding: 6px 16px;
+  background: #10b981;
+  color: #fff;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+
+.arrivedBtn:hover {
+  background: #059669;
+}
+
+.notArrivedTag {
+  font-size: 10px;
+  padding: 1px 6px;
+  background: #fef3c7;
+  color: #d97706;
+  border-radius: 3px;
+  margin-left: 6px;
+  font-weight: 500;
+}
+
+.waitingGroup {
+  margin-bottom: 16px;
+}
+
+.notArrivedGroup {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed #e5e7eb;
 }

@@ -1,8 +1,11 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useCinemaStore } from '../store/cinemaStore'
 import dayjs from 'dayjs'
 import type { Order } from '../types'
 import styles from '../styles/RoomSchedule.module.css'
+
+type ViewMode = 'day' | 'week'
+type StatusFilter = '' | 'queued' | 'assigned' | 'playing' | 'completed'
 
 function RoomSchedule() {
   const {
@@ -15,9 +18,15 @@ function RoomSchedule() {
     deleteRoom,
     cancelOrder,
     rescheduleOrder,
+    completeCleaning,
+    getRoomCleaningInfo,
   } = useCinemaStore()
 
   const [selectedDate, setSelectedDate] = useState(dayjs().format('YYYY-MM-DD'))
+  const [viewMode, setViewMode] = useState<ViewMode>('day')
+  const [filterRoom, setFilterRoom] = useState('')
+  const [filterStatus, setFilterStatus] = useState<StatusFilter>('')
+  const [filterFrontDesk, setFilterFrontDesk] = useState('')
   const [showAddModal, setShowAddModal] = useState(false)
   const [showDetailModal, setShowDetailModal] = useState(false)
   const [showRescheduleModal, setShowRescheduleModal] = useState(false)
@@ -33,6 +42,25 @@ function RoomSchedule() {
     level: 1,
     status: 'idle' as const,
   })
+
+  const weekDays = useMemo(() => {
+    const monday = dayjs(selectedDate).startOf('week').add(1, 'day')
+    return Array.from({ length: 7 }, (_, i) => monday.add(i, 'day'))
+  }, [selectedDate])
+
+  const filteredRooms = useMemo(() => {
+    if (!filterRoom) return rooms
+    return rooms.filter((r) => r.id === filterRoom)
+  }, [rooms, filterRoom])
+
+  const filteredOrders = useMemo(() => {
+    return orders.filter((o) => {
+      if (o.status === 'cancelled') return false
+      if (filterStatus && o.status !== filterStatus) return false
+      if (filterFrontDesk && o.frontDeskId !== filterFrontDesk) return false
+      return true
+    })
+  }, [orders, filterStatus, filterFrontDesk])
 
   const handleAddRoom = () => {
     setEditingRoom(null)
@@ -123,6 +151,12 @@ function RoomSchedule() {
     }
   }
 
+  const handleCompleteCleaning = (roomId: string) => {
+    if (confirm('确定完成清洁？')) {
+      completeCleaning(roomId)
+    }
+  }
+
   const getStatusText = (status: string) => {
     const map: Record<string, string> = {
       idle: '空闲',
@@ -146,15 +180,14 @@ function RoomSchedule() {
 
   const hours = Array.from({ length: 24 }, (_, i) => i)
 
-  const getRoomOrders = (roomId: string) => {
-    return orders.filter(
+  const getRoomOrders = (roomId: string, date?: string) => {
+    const targetDate = date || selectedDate
+    return filteredOrders.filter(
       (o) =>
         o.roomId === roomId &&
         o.startTime &&
         o.endTime &&
-        o.status !== 'cancelled' &&
-        o.status !== 'completed' &&
-        dayjs(o.startTime).isSame(selectedDate, 'day')
+        dayjs(o.startTime).isSame(targetDate, 'day')
     )
   }
 
@@ -164,6 +197,32 @@ function RoomSchedule() {
     const startHour = start.hour() + start.minute() / 60
     const duration = end.diff(start, 'minute') / 60
     const left = (startHour / 24) * 100
+    const width = (duration / 24) * 100
+    return { left: `${left}%`, width: `${width}%` }
+  }
+
+  const getOrderStyleForDay = (order: Order, dateStr: string) => {
+    const dayStart = dayjs(dateStr).startOf('day')
+    const start = dayjs(order.startTime)
+    const end = dayjs(order.endTime)
+    const startOffset = start.diff(dayStart, 'minute') / 60
+    const duration = end.diff(start, 'minute') / 60
+    const left = (startOffset / 24) * 100
+    const width = (duration / 24) * 100
+    return { left: `${left}%`, width: `${width}%` }
+  }
+
+  const getCleaningStyle = (roomId: string, date?: string) => {
+    const info = getRoomCleaningInfo(roomId)
+    if (!info) return null
+    const targetDate = date || selectedDate
+    if (!dayjs(info.startTime).isSame(targetDate, 'day')) return null
+    const dayStart = dayjs(targetDate).startOf('day')
+    const start = dayjs(info.startTime)
+    const end = dayjs(info.endTime)
+    const startOffset = start.diff(dayStart, 'minute') / 60
+    const duration = end.diff(start, 'minute') / 60
+    const left = (startOffset / 24) * 100
     const width = (duration / 24) * 100
     return { left: `${left}%`, width: `${width}%` }
   }
@@ -183,11 +242,52 @@ function RoomSchedule() {
     return movies.filter((m) => order.movieIds.includes(m.id))
   }
 
+  const renderOrderBlock = (order: Order, styleFn: (o: Order) => { left: string; width: string }) => (
+    <div
+      key={order.id}
+      className={`${styles.orderBlock} ${styles[order.status]}`}
+      style={styleFn(order)}
+      onClick={() => handleOrderClick(order)}
+      title={`${order.customerName} (${getOrderStatusText(order.status)}) - ${dayjs(order.startTime).format('HH:mm')} ~ ${dayjs(order.endTime).format('HH:mm')} [点击查看详情]`}
+    >
+      {order.customerName}
+    </div>
+  )
+
+  const renderCleaningBlock = (roomId: string, date?: string) => {
+    const cleaningStyle = getCleaningStyle(roomId, date)
+    if (!cleaningStyle) return null
+    return (
+      <div
+        key={`cleaning-${roomId}-${date || selectedDate}`}
+        className={styles.cleaningBlock}
+        style={cleaningStyle}
+        title="🧹 清洁中"
+      >
+        🧹 清洁中
+      </div>
+    )
+  }
+
   return (
     <div className={styles.container}>
       <div className={styles.header}>
         <h2 className={styles.pageTitle}>包间排期管理</h2>
         <div className={styles.headerActions}>
+          <div className={styles.viewToggle}>
+            <button
+              className={`${styles.viewToggleBtn} ${viewMode === 'day' ? styles.viewToggleBtnActive : ''}`}
+              onClick={() => setViewMode('day')}
+            >
+              日视图
+            </button>
+            <button
+              className={`${styles.viewToggleBtn} ${viewMode === 'week' ? styles.viewToggleBtnActive : ''}`}
+              onClick={() => setViewMode('week')}
+            >
+              周视图
+            </button>
+          </div>
           <input
             type="date"
             value={selectedDate}
@@ -200,16 +300,60 @@ function RoomSchedule() {
         </div>
       </div>
 
+      <div className={styles.filterRow}>
+        <select
+          className={styles.filterSelect}
+          value={filterRoom}
+          onChange={(e) => setFilterRoom(e.target.value)}
+        >
+          <option value="">全部包间</option>
+          {rooms.map((r) => (
+            <option key={r.id} value={r.id}>{r.name}</option>
+          ))}
+        </select>
+        <select
+          className={styles.filterSelect}
+          value={filterStatus}
+          onChange={(e) => setFilterStatus(e.target.value as StatusFilter)}
+        >
+          <option value="">全部状态</option>
+          <option value="queued">排队中</option>
+          <option value="assigned">已预约</option>
+          <option value="playing">观影中</option>
+          <option value="completed">已完成</option>
+        </select>
+        <select
+          className={styles.filterSelect}
+          value={filterFrontDesk}
+          onChange={(e) => setFilterFrontDesk(e.target.value)}
+        >
+          <option value="">全部前台</option>
+          {frontDesks.map((d) => (
+            <option key={d.id} value={d.id}>{d.name}</option>
+          ))}
+        </select>
+      </div>
+
       <div className={styles.roomListSection}>
         <h3 className={styles.sectionTitle}>包间档案</h3>
         <div className={styles.roomGrid}>
-          {rooms.map((room) => (
+          {filteredRooms.map((room) => (
             <div key={room.id} className={styles.roomCard}>
               <div className={styles.roomCardHeader}>
                 <h4 className={styles.roomCardName}>{room.name}</h4>
-                <span className={`${styles.statusBadge} ${styles[room.status]}`}>
-                  {getStatusText(room.status)}
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span className={`${styles.statusBadge} ${styles[room.status]}`}>
+                    {getStatusText(room.status)}
+                  </span>
+                  {room.status === 'cleaning' && (
+                    <button
+                      className={styles.cleaningBtn}
+                      onClick={() => handleCompleteCleaning(room.id)}
+                    >
+                      完成清洁
+                    </button>
+                  )}
+                </div>
               </div>
               <div className={styles.roomCardInfo}>
                 <div className={styles.infoRow}>
@@ -255,62 +399,123 @@ function RoomSchedule() {
         </div>
       </div>
 
-      <div className={styles.scheduleSection}>
-        <h3 className={styles.sectionTitle}>排期视图（点击预约块查看详情）</h3>
-        <div className={styles.scheduleContainer}>
-          <div className={styles.timeHeader}>
-            <div className={styles.timeLabelCol}>包间</div>
-            <div className={styles.timeSlots}>
-              {hours.map((h) => (
-                <div key={h} className={styles.timeSlot}>
-                  {String(h).padStart(2, '0')}
+      {viewMode === 'day' && (
+        <div className={styles.scheduleSection}>
+          <h3 className={styles.sectionTitle}>排期视图（点击预约块查看详情）</h3>
+          <div className={styles.scheduleContainer}>
+            <div className={styles.timeHeader}>
+              <div className={styles.timeLabelCol}>包间</div>
+              <div className={styles.timeSlots}>
+                {hours.map((h) => (
+                  <div key={h} className={styles.timeSlot}>
+                    {String(h).padStart(2, '0')}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className={styles.scheduleBody}>
+              {filteredRooms.map((room) => (
+                <div key={room.id} className={styles.scheduleRow}>
+                  <div className={styles.roomLabel}>{room.name}</div>
+                  <div className={styles.roomTimeline}>
+                    {hours.map((h) => (
+                      <div key={h} className={styles.timelineCell}></div>
+                    ))}
+                    {getRoomOrders(room.id).map((order) =>
+                      renderOrderBlock(order, getOrderStyle)
+                    )}
+                    {renderCleaningBlock(room.id)}
+                  </div>
                 </div>
               ))}
             </div>
           </div>
-          <div className={styles.scheduleBody}>
-            {rooms.map((room) => (
-              <div key={room.id} className={styles.scheduleRow}>
-                <div className={styles.roomLabel}>{room.name}</div>
-                <div className={styles.roomTimeline}>
-                  {hours.map((h) => (
-                    <div key={h} className={styles.timelineCell}></div>
-                  ))}
-                  {getRoomOrders(room.id).map((order) => (
-                    <div
-                      key={order.id}
-                      className={`${styles.orderBlock} ${styles[order.status]}`}
-                      style={getOrderStyle(order)}
-                      onClick={() => handleOrderClick(order)}
-                      title={`${order.customerName} (${getOrderStatusText(order.status)}) - ${dayjs(order.startTime).format('HH:mm')} ~ ${dayjs(order.endTime).format('HH:mm')} [点击查看详情]`}
-                    >
-                      {order.customerName}
-                    </div>
-                  ))}
+          <div className={styles.legend}>
+            <div className={styles.legendItem}>
+              <span className={`${styles.legendDot} ${styles.queued}`}></span>
+              <span>排队中</span>
+            </div>
+            <div className={styles.legendItem}>
+              <span className={`${styles.legendDot} ${styles.assigned}`}></span>
+              <span>已预约</span>
+            </div>
+            <div className={styles.legendItem}>
+              <span className={`${styles.legendDot} ${styles.playing}`}></span>
+              <span>观影中</span>
+            </div>
+            <div className={styles.legendItem}>
+              <span className={`${styles.legendDot} ${styles.completed}`}></span>
+              <span>已完成</span>
+            </div>
+            <div className={styles.legendItem}>
+              <span className={`${styles.legendDot} ${styles.cleaningBlock}`}></span>
+              <span>清洁中</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {viewMode === 'week' && (
+        <div className={styles.scheduleSection}>
+          <h3 className={styles.sectionTitle}>周视图（点击预约块查看详情）</h3>
+          <div className={styles.weekContainer}>
+            <div className={styles.weekHeader}>
+              <div className={styles.weekRoomLabel}></div>
+              {weekDays.map((d) => (
+                <div key={d.format('YYYY-MM-DD')} className={styles.weekDayCol}>
+                  <div className={styles.weekDayLabel}>
+                    {['周一', '周二', '周三', '周四', '周五', '周六', '周日'][d.day() === 0 ? 6 : d.day() - 1]}
+                  </div>
+                  <div className={styles.weekDateLabel}>{d.format('MM/DD')}</div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
+            <div className={styles.weekBody}>
+              {filteredRooms.map((room) => (
+                <div key={room.id} className={styles.weekRow}>
+                  <div className={styles.weekRoomLabel}>{room.name}</div>
+                  {weekDays.map((d) => {
+                    const dateStr = d.format('YYYY-MM-DD')
+                    const dayOrders = getRoomOrders(room.id, dateStr)
+                    return (
+                      <div key={dateStr} className={styles.weekDayCell}>
+                        <div className={styles.weekTimeline}>
+                          {dayOrders.map((order) =>
+                            renderOrderBlock(order, (o) => getOrderStyleForDay(o, dateStr))
+                          )}
+                          {renderCleaningBlock(room.id, dateStr)}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className={styles.legend}>
+            <div className={styles.legendItem}>
+              <span className={`${styles.legendDot} ${styles.queued}`}></span>
+              <span>排队中</span>
+            </div>
+            <div className={styles.legendItem}>
+              <span className={`${styles.legendDot} ${styles.assigned}`}></span>
+              <span>已预约</span>
+            </div>
+            <div className={styles.legendItem}>
+              <span className={`${styles.legendDot} ${styles.playing}`}></span>
+              <span>观影中</span>
+            </div>
+            <div className={styles.legendItem}>
+              <span className={`${styles.legendDot} ${styles.completed}`}></span>
+              <span>已完成</span>
+            </div>
+            <div className={styles.legendItem}>
+              <span className={`${styles.legendDot} ${styles.cleaningBlock}`}></span>
+              <span>清洁中</span>
+            </div>
           </div>
         </div>
-        <div className={styles.legend}>
-          <div className={styles.legendItem}>
-            <span className={`${styles.legendDot} ${styles.queued}`}></span>
-            <span>排队中</span>
-          </div>
-          <div className={styles.legendItem}>
-            <span className={`${styles.legendDot} ${styles.assigned}`}></span>
-            <span>已预约</span>
-          </div>
-          <div className={styles.legendItem}>
-            <span className={`${styles.legendDot} ${styles.playing}`}></span>
-            <span>观影中</span>
-          </div>
-          <div className={styles.legendItem}>
-            <span className={`${styles.legendDot} ${styles.completed}`}></span>
-            <span>已完成</span>
-          </div>
-        </div>
-      </div>
+      )}
 
       {showAddModal && (
         <div className={styles.modalOverlay}>
