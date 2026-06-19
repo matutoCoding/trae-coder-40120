@@ -1,13 +1,30 @@
 import { useState } from 'react'
 import { useCinemaStore } from '../store/cinemaStore'
 import dayjs from 'dayjs'
+import type { Order } from '../types'
 import styles from '../styles/RoomSchedule.module.css'
 
 function RoomSchedule() {
-  const { rooms, orders, addRoom, updateRoom, deleteRoom } = useCinemaStore()
+  const {
+    rooms,
+    orders,
+    movies,
+    frontDesks,
+    addRoom,
+    updateRoom,
+    deleteRoom,
+    cancelOrder,
+    rescheduleOrder,
+  } = useCinemaStore()
+
   const [selectedDate, setSelectedDate] = useState(dayjs().format('YYYY-MM-DD'))
   const [showAddModal, setShowAddModal] = useState(false)
+  const [showDetailModal, setShowDetailModal] = useState(false)
+  const [showRescheduleModal, setShowRescheduleModal] = useState(false)
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
   const [editingRoom, setEditingRoom] = useState<any>(null)
+  const [rescheduleDate, setRescheduleDate] = useState(dayjs().format('YYYY-MM-DD'))
+  const [rescheduleTime, setRescheduleTime] = useState('14:00')
   const [formData, setFormData] = useState({
     name: '',
     capacity: 2,
@@ -71,12 +88,58 @@ function RoomSchedule() {
     setShowAddModal(false)
   }
 
+  const handleOrderClick = (order: Order) => {
+    setSelectedOrder(order)
+    setShowDetailModal(true)
+  }
+
+  const handleCancelOrder = () => {
+    if (!selectedOrder) return
+    if (confirm(`确定取消订单 ${selectedOrder.orderNo} 吗？`)) {
+      cancelOrder(selectedOrder.id)
+      setShowDetailModal(false)
+      setSelectedOrder(null)
+    }
+  }
+
+  const handleOpenReschedule = () => {
+    if (!selectedOrder || !selectedOrder.startTime) return
+    setRescheduleDate(dayjs(selectedOrder.startTime).format('YYYY-MM-DD'))
+    setRescheduleTime(dayjs(selectedOrder.startTime).format('HH:mm'))
+    setShowDetailModal(false)
+    setShowRescheduleModal(true)
+  }
+
+  const handleConfirmReschedule = () => {
+    if (!selectedOrder) return
+    const newStartTime = `${rescheduleDate}T${rescheduleTime}`
+    const result = rescheduleOrder(selectedOrder.id, newStartTime)
+    if (result.success) {
+      alert(result.message)
+      setShowRescheduleModal(false)
+      setSelectedOrder(null)
+    } else {
+      alert(result.message)
+    }
+  }
+
   const getStatusText = (status: string) => {
     const map: Record<string, string> = {
       idle: '空闲',
       occupied: '使用中',
       cleaning: '清洁中',
       maintenance: '维护中',
+    }
+    return map[status] || status
+  }
+
+  const getOrderStatusText = (status: string) => {
+    const map: Record<string, string> = {
+      queued: '排队中',
+      assigned: '已预约',
+      playing: '观影中',
+      completed: '已完成',
+      cancelled: '已取消',
     }
     return map[status] || status
   }
@@ -95,7 +158,7 @@ function RoomSchedule() {
     )
   }
 
-  const getOrderStyle = (order: any) => {
+  const getOrderStyle = (order: Order) => {
     const start = dayjs(order.startTime)
     const end = dayjs(order.endTime)
     const startHour = start.hour() + start.minute() / 60
@@ -103,6 +166,21 @@ function RoomSchedule() {
     const left = (startHour / 24) * 100
     const width = (duration / 24) * 100
     return { left: `${left}%`, width: `${width}%` }
+  }
+
+  const getOrderRoom = (order: Order | null) => {
+    if (!order?.roomId) return null
+    return rooms.find((r) => r.id === order.roomId)
+  }
+
+  const getOrderFrontDesk = (order: Order | null) => {
+    if (!order?.frontDeskId) return null
+    return frontDesks.find((d) => d.id === order.frontDeskId)
+  }
+
+  const getOrderMovies = (order: Order | null) => {
+    if (!order?.movieIds?.length) return []
+    return movies.filter((m) => order.movieIds.includes(m.id))
   }
 
   return (
@@ -178,7 +256,7 @@ function RoomSchedule() {
       </div>
 
       <div className={styles.scheduleSection}>
-        <h3 className={styles.sectionTitle}>排期视图</h3>
+        <h3 className={styles.sectionTitle}>排期视图（点击预约块查看详情）</h3>
         <div className={styles.scheduleContainer}>
           <div className={styles.timeHeader}>
             <div className={styles.timeLabelCol}>包间</div>
@@ -203,7 +281,8 @@ function RoomSchedule() {
                       key={order.id}
                       className={`${styles.orderBlock} ${styles[order.status]}`}
                       style={getOrderStyle(order)}
-                      title={`${order.customerName} (${order.status === 'assigned' ? '已预约' : order.status === 'playing' ? '观影中' : order.status === 'queued' ? '排队中' : order.status}) - ${dayjs(order.startTime).format('HH:mm')} ~ ${dayjs(order.endTime).format('HH:mm')}`}
+                      onClick={() => handleOrderClick(order)}
+                      title={`${order.customerName} (${getOrderStatusText(order.status)}) - ${dayjs(order.startTime).format('HH:mm')} ~ ${dayjs(order.endTime).format('HH:mm')} [点击查看详情]`}
                     >
                       {order.customerName}
                     </div>
@@ -211,6 +290,24 @@ function RoomSchedule() {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+        <div className={styles.legend}>
+          <div className={styles.legendItem}>
+            <span className={`${styles.legendDot} ${styles.queued}`}></span>
+            <span>排队中</span>
+          </div>
+          <div className={styles.legendItem}>
+            <span className={`${styles.legendDot} ${styles.assigned}`}></span>
+            <span>已预约</span>
+          </div>
+          <div className={styles.legendItem}>
+            <span className={`${styles.legendDot} ${styles.playing}`}></span>
+            <span>观影中</span>
+          </div>
+          <div className={styles.legendItem}>
+            <span className={`${styles.legendDot} ${styles.completed}`}></span>
+            <span>已完成</span>
           </div>
         </div>
       </div>
@@ -333,6 +430,207 @@ function RoomSchedule() {
               </button>
               <button className={styles.submitBtn} onClick={handleSubmit}>
                 {editingRoom ? '保存修改' : '创建包间'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDetailModal && selectedOrder && (
+        <div className={styles.modalOverlay} onClick={() => setShowDetailModal(false)}>
+          <div className={styles.detailModal} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.modalHeader}>
+              <h3>订单详情</h3>
+              <button
+                className={styles.closeBtn}
+                onClick={() => setShowDetailModal(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className={styles.modalBody}>
+              <div className={styles.detailSection}>
+                <h4 className={styles.detailSectionTitle}>基本信息</h4>
+                <div className={styles.detailGrid}>
+                  <div className={styles.detailItem}>
+                    <span className={styles.detailLabel}>订单号</span>
+                    <span className={styles.detailValue}>{selectedOrder.orderNo}</span>
+                  </div>
+                  <div className={styles.detailItem}>
+                    <span className={styles.detailLabel}>状态</span>
+                    <span className={`${styles.statusBadge} ${styles[selectedOrder.status]}`}>
+                      {getOrderStatusText(selectedOrder.status)}
+                    </span>
+                  </div>
+                  <div className={styles.detailItem}>
+                    <span className={styles.detailLabel}>顾客姓名</span>
+                    <span className={styles.detailValue}>{selectedOrder.customerName}</span>
+                  </div>
+                  <div className={styles.detailItem}>
+                    <span className={styles.detailLabel}>联系电话</span>
+                    <span className={styles.detailValue}>{selectedOrder.phone}</span>
+                  </div>
+                  <div className={styles.detailItem}>
+                    <span className={styles.detailLabel}>人数</span>
+                    <span className={styles.detailValue}>{selectedOrder.peopleCount}人</span>
+                  </div>
+                  <div className={styles.detailItem}>
+                    <span className={styles.detailLabel}>时长</span>
+                    <span className={styles.detailValue}>{selectedOrder.duration}分钟</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className={styles.detailSection}>
+                <h4 className={styles.detailSectionTitle}>观影时段</h4>
+                <div className={styles.timeRange}>
+                  <span className={styles.timeText}>
+                    {selectedOrder.startTime
+                      ? dayjs(selectedOrder.startTime).format('YYYY-MM-DD HH:mm')
+                      : '-'}
+                  </span>
+                  <span className={styles.timeArrow}>→</span>
+                  <span className={styles.timeText}>
+                    {selectedOrder.endTime
+                      ? dayjs(selectedOrder.endTime).format('HH:mm')
+                      : '-'}
+                  </span>
+                </div>
+              </div>
+
+              <div className={styles.detailSection}>
+                <h4 className={styles.detailSectionTitle}>包间信息</h4>
+                {getOrderRoom(selectedOrder) ? (
+                  <div className={styles.roomInfo}>
+                    <span className={styles.roomInfoName}>
+                      {getOrderRoom(selectedOrder)?.name}
+                    </span>
+                    <span className={styles.roomInfoMeta}>
+                      {getOrderRoom(selectedOrder)?.capacity}人 · ¥{getOrderRoom(selectedOrder)?.hourlyRate}/时
+                    </span>
+                  </div>
+                ) : (
+                  <div className={styles.emptyHint}>暂未分配包间</div>
+                )}
+              </div>
+
+              <div className={styles.detailSection}>
+                <h4 className={styles.detailSectionTitle}>服务前台</h4>
+                {getOrderFrontDesk(selectedOrder) ? (
+                  <div className={styles.deskInfo}>
+                    <span>{getOrderFrontDesk(selectedOrder)?.name}</span>
+                  </div>
+                ) : (
+                  <div className={styles.emptyHint}>暂未分配前台</div>
+                )}
+              </div>
+
+              <div className={styles.detailSection}>
+                <h4 className={styles.detailSectionTitle}>点播片源</h4>
+                {getOrderMovies(selectedOrder).length > 0 ? (
+                  <div className={styles.movieList}>
+                    {getOrderMovies(selectedOrder).map((m) => (
+                      <div key={m.id} className={styles.movieItem}>
+                        <span className={styles.movieTitle}>{m.title}</span>
+                        <span className={styles.movieMeta}>
+                          {m.genre} · {m.duration}分钟
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className={styles.emptyHint}>暂未选择片源</div>
+                )}
+              </div>
+            </div>
+            <div className={styles.modalFooter}>
+              {(selectedOrder.status === 'queued' || selectedOrder.status === 'assigned') && (
+                <>
+                  <button
+                    className={styles.cancelOrderBtn}
+                    onClick={handleCancelOrder}
+                  >
+                    取消订单
+                  </button>
+                  <button
+                    className={styles.rescheduleBtn}
+                    onClick={handleOpenReschedule}
+                  >
+                    改期
+                  </button>
+                </>
+              )}
+              <button
+                className={styles.closeModalBtn}
+                onClick={() => setShowDetailModal(false)}
+              >
+                关闭
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showRescheduleModal && selectedOrder && (
+        <div className={styles.modalOverlay}>
+          <div className={styles.modal}>
+            <div className={styles.modalHeader}>
+              <h3>订单改期</h3>
+              <button
+                className={styles.closeBtn}
+                onClick={() => setShowRescheduleModal(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className={styles.modalBody}>
+              <div className={styles.rescheduleInfo}>
+                <p>订单号: <strong>{selectedOrder.orderNo}</strong></p>
+                <p>顾客: <strong>{selectedOrder.customerName}</strong></p>
+                <p>原时段: <strong>
+                  {selectedOrder.startTime
+                    ? dayjs(selectedOrder.startTime).format('YYYY-MM-DD HH:mm')
+                    : '未指定'}
+                </strong></p>
+                <p>时长: <strong>{selectedOrder.duration}分钟</strong></p>
+              </div>
+              <div className={styles.formRow}>
+                <div className={styles.formGroup}>
+                  <label>新日期</label>
+                  <input
+                    type="date"
+                    value={rescheduleDate}
+                    min={dayjs().format('YYYY-MM-DD')}
+                    onChange={(e) => setRescheduleDate(e.target.value)}
+                    className={styles.formInput}
+                  />
+                </div>
+                <div className={styles.formGroup}>
+                  <label>新时间</label>
+                  <input
+                    type="time"
+                    value={rescheduleTime}
+                    onChange={(e) => setRescheduleTime(e.target.value)}
+                    className={styles.formInput}
+                  />
+                </div>
+              </div>
+              <div className={styles.rescheduleHint}>
+                💡 系统将自动为您寻找新时段的最佳包间
+              </div>
+            </div>
+            <div className={styles.modalFooter}>
+              <button
+                className={styles.cancelBtn}
+                onClick={() => {
+                  setShowRescheduleModal(false)
+                  setShowDetailModal(true)
+                }}
+              >
+                返回
+              </button>
+              <button className={styles.submitBtn} onClick={handleConfirmReschedule}>
+                确认改期
               </button>
             </div>
           </div>

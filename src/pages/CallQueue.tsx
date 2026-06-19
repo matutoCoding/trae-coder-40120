@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useCinemaStore } from '../store/cinemaStore'
 import dayjs from 'dayjs'
+import type { Order } from '../types'
 import styles from '../styles/CallQueue.module.css'
 
 function CallQueue() {
@@ -13,9 +14,12 @@ function CallQueue() {
     startOrder,
     completeOrder,
     updateFrontDesk,
+    cancelOrder,
   } = useCinemaStore()
 
   const [currentTime, setCurrentTime] = useState(dayjs())
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
+  const [showDetailModal, setShowDetailModal] = useState(false)
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -259,8 +263,22 @@ function CallQueue() {
                                   )}
                                 </div>
                               </div>
-                              <div className={styles.queueWait}>
-                                等{formatWaitTime(order.createdAt)}
+                              <div className={styles.queueRight}>
+                                <div className={styles.queueWait}>
+                                  等{formatWaitTime(order.createdAt)}
+                                </div>
+                                <button
+                                  className={styles.queueCancelBtn}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    if (confirm(`取消 ${order.customerName} 的订单？`)) {
+                                      cancelOrder(order.id)
+                                    }
+                                  }}
+                                  title="取消订单"
+                                >
+                                  ✕
+                                </button>
                               </div>
                             </div>
                           )
@@ -339,10 +357,9 @@ function CallQueue() {
                           <option value="">分配到...</option>
                           {activeDesks.map((d) => {
                             const dQueue = getDeskQueue(d.id).length
-                            const dPlaying = getDeskPlaying(d.id).length
                             return (
                               <option key={d.id} value={d.id}>
-                                {d.name} (队列{dQueue + dPlaying}人)
+                                {d.name} (等候{dQueue}人)
                               </option>
                             )
                           })}

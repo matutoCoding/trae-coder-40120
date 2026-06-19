@@ -85,6 +85,8 @@ interface CinemaState {
   findBestRoom: (duration: number, peopleCount: number, preferredStartTime: string | null) => { room: Room; startTime: string; endTime: string } | null
   getRoomSchedule: (roomId: string, date: string) => Order[]
   getDeskQueueLength: (deskId: string) => number
+  rescheduleOrder: (orderId: string, newStartTime: string) => { success: boolean; message: string; roomId?: string }
+  getOrderById: (orderId: string) => Order | undefined
 }
 
 function doPersist(state: { rooms: Room[]; orders: Order[]; frontDesks: FrontDesk[]; movies: Movie[]; queueCounter: number }) {
@@ -288,15 +290,25 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
     const { rooms, orders } = get()
     const start = preferredStartTime ? dayjs(preferredStartTime) : dayjs()
     const end = start.add(duration, 'minute')
+    const now = dayjs()
+    const isFutureBooking = start.isAfter(now)
 
-    const idleOrFutureRooms = rooms.filter((r) => r.capacity >= peopleCount)
+    const candidateRooms = rooms.filter((r) => {
+      if (r.capacity < peopleCount) return false
+      if (r.status === 'maintenance') return false
+      if (!isFutureBooking) {
+        return r.status === 'idle' || r.status === 'cleaning'
+      }
+      return true
+    })
 
-    if (idleOrFutureRooms.length === 0) return null
+    if (candidateRooms.length === 0) return null
 
-    const roomScores = idleOrFutureRooms.map((room) => {
+    const roomScores = candidateRooms.map((room) => {
       const conflictingOrders = orders.filter(
         (o) =>
           o.roomId === room.id &&
+          o.id !== '' &&
           o.status !== 'completed' &&
           o.status !== 'cancelled' &&
           o.startTime &&
@@ -324,13 +336,26 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
         ? dayjs(nextOrderAfter[0].startTime!).diff(end, 'minute')
         : 9999
 
+      const prevOrderBefore = orders
+        .filter(
+          (o) =>
+            o.roomId === room.id &&
+            o.status !== 'completed' &&
+            o.status !== 'cancelled' &&
+            o.endTime &&
+            dayjs(o.endTime).isBefore(start)
+        )
+        .sort((a, b) => dayjs(b.endTime!).diff(dayjs(a.endTime!)))
+
+      const gapFromPrev = prevOrderBefore.length > 0
+        ? start.diff(dayjs(prevOrderBefore[0].endTime!), 'minute')
+        : 9999
+
+      const minGap = Math.min(gapUntilNext, gapFromPrev)
       const capacityFit = room.capacity - peopleCount
-      const score = capacityFit * 100 + Math.min(gapUntilNext, 600)
+      const score = capacityFit * 100 + Math.min(minGap, 600)
 
-      const roomStatus = room.status
-      const isPhysicallyReady = roomStatus === 'idle' || roomStatus === 'cleaning'
-
-      return { room, score, canFit: isPhysicallyReady, startTime: start.toISOString(), endTime: end.toISOString() }
+      return { room, score, canFit: true, startTime: start.toISOString(), endTime: end.toISOString() }
     })
 
     const validRooms = roomScores.filter((r) => r.canFit)
@@ -385,12 +410,13 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
       const isServing = orders.some(
         (o) => o.frontDeskId === desk.id && o.status === 'playing'
       )
-      return { desk, totalLoad: queueLength + (isServing ? 1 : 0), queueLength }
+      return { desk, queueLength, isServing, servedToday: desk.servedToday }
     })
 
     desksWithQueue.sort((a, b) => {
-      if (a.totalLoad !== b.totalLoad) return a.totalLoad - b.totalLoad
-      return a.desk.servedToday - b.desk.servedToday
+      if (a.queueLength !== b.queueLength) return a.queueLength - b.queueLength
+      if (a.isServing !== b.isServing) return a.isServing ? 1 : -1
+      return a.servedToday - b.servedToday
     })
 
     return desksWithQueue[0].desk
@@ -477,5 +503,55 @@ export const useCinemaStore = create<CinemaState>((set, get) => ({
         dayjs(o.startTime).isBefore(endOfDay) &&
         dayjs(o.endTime).isAfter(startOfDay)
     )
+  },
+
+  getOrderById: (orderId) => {
+    return get().orders.find((o) => o.id === orderId)
+  },
+
+  rescheduleOrder: (orderId, newStartTime) => {
+    const { orders, findBestRoom, rooms } = get()
+    const order = orders.find((o) => o.id === orderId)
+
+    if (!order) {
+      return { success: false, message: '订单不存在' }
+    }
+    if (order.status === 'playing') {
+      return { success: false, message: '观影中的订单不能改期' }
+    }
+    if (order.status === 'completed' || order.status === 'cancelled') {
+      return { success: false, message: '已完成或已取消的订单不能改期' }
+    }
+
+    const oldRoomId = order.roomId
+    const result = findBestRoom(order.duration, order.peopleCount, newStartTime)
+
+    if (!result) {
+      return { success: false, message: '新时段没有可用包间' }
+    }
+
+    set((state) => {
+      const newState = {
+        orders: state.orders.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                roomId: result.room.id,
+                startTime: result.startTime,
+                endTime: result.endTime,
+                status: 'assigned' as OrderStatus,
+              }
+            : o
+        ),
+      }
+      doPersist({ ...state, ...newState })
+      return newState
+    })
+
+    return {
+      success: true,
+      message: `改期成功，新包间：${result.room.name}`,
+      roomId: result.room.id,
+    }
   },
 }))
