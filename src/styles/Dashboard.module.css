@@ -1,0 +1,259 @@
+.dashboard {
+  min-height: 100%;
+}
+
+.pageTitle {
+  font-size: 22px;
+  font-weight: 600;
+  color: #1a1f36;
+  margin-bottom: 20px;
+}
+
+.section {
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.sectionTitle {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1a1f36;
+  margin-bottom: 16px;
+}
+
+.cardGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.statCard {
+  display: flex;
+  align-items: center;
+  padding: 20px;
+  background: linear-gradient(135deg, #f8f9ff 0%, #f0f2ff 100%);
+  border-radius: 10px;
+  border: 1px solid #e8ebff;
+}
+
+.statIcon {
+  font-size: 32px;
+  margin-right: 16px;
+}
+
+.statContent {
+  flex: 1;
+}
+
+.statValue {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.statTotal {
+  font-size: 14px;
+  color: #999;
+  font-weight: 400;
+}
+
+.statLabel {
+  font-size: 13px;
+  color: #666;
+  margin-top: 4px;
+}
+
+.twoColumn {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.twoColumn .section {
+  margin-bottom: 0;
+}
+
+.roomList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.roomItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: #f9fafb;
+  border-radius: 8px;
+  border: 1px solid #eee;
+}
+
+.roomName {
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+}
+
+.roomInfo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.roomCapacity {
+  font-size: 12px;
+  color: #888;
+  padding: 2px 8px;
+  background: #eef0ff;
+  border-radius: 4px;
+}
+
+.roomStatus {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.idle {
+  background: #d1fae5;
+  color: #059669;
+}
+
+.occupied {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.cleaning {
+  background: #dbeafe;
+  color: #2563eb;
+}
+
+.maintenance {
+  background: #e5e7eb;
+  color: #6b7280;
+}
+
+.frontDeskList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.frontDeskItem {
+  padding: 12px 16px;
+  background: #f9fafb;
+  border-radius: 8px;
+  border: 1px solid #eee;
+}
+
+.deskHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.deskName {
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+}
+
+.deskStatus {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.active {
+  background: #d1fae5;
+  color: #059669;
+}
+
+.inactive {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.deskStats {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #888;
+}
+
+.frontDeskSummary {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #eee;
+  font-size: 13px;
+  color: #666;
+  text-align: center;
+}
+
+.orderTable {
+  overflow-x: auto;
+}
+
+.orderTable table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.orderTable th,
+.orderTable td {
+  padding: 12px 16px;
+  text-align: left;
+  border-bottom: 1px solid #f0f0f0;
+  font-size: 13px;
+}
+
+.orderTable th {
+  background: #f9fafb;
+  font-weight: 600;
+  color: #666;
+}
+
+.orderTable tr:hover {
+  background: #f9fafb;
+}
+
+.statusBadge {
+  padding: 3px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.queued {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.assigned {
+  background: #dbeafe;
+  color: #2563eb;
+}
+
+.playing {
+  background: #d1fae5;
+  color: #059669;
+}
+
+.completed {
+  background: #e5e7eb;
+  color: #6b7280;
+}
+
+.cancelled {
+  background: #fee2e2;
+  color: #dc2626;
+}

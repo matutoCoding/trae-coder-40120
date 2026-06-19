@@ -1,0 +1,440 @@
+.container {
+  min-height: 100%;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.pageTitle {
+  font-size: 22px;
+  font-weight: 600;
+  color: #1a1f36;
+}
+
+.headerActions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.datePicker {
+  padding: 8px 12px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.addBtn {
+  padding: 8px 20px;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+
+.addBtn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+}
+
+.sectionTitle {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1a1f36;
+  margin-bottom: 16px;
+}
+
+.roomListSection {
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.roomGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.roomCard {
+  border: 1px solid #eee;
+  border-radius: 10px;
+  padding: 16px;
+  transition: all 0.2s;
+}
+
+.roomCard:hover {
+  border-color: #c7d2fe;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.15);
+}
+
+.roomCardHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.roomCardName {
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+}
+
+.statusBadge {
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.idle {
+  background: #d1fae5;
+  color: #059669;
+}
+
+.occupied {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.cleaning {
+  background: #dbeafe;
+  color: #2563eb;
+}
+
+.maintenance {
+  background: #e5e7eb;
+  color: #6b7280;
+}
+
+.roomCardInfo {
+  margin-bottom: 12px;
+}
+
+.infoRow {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+  font-size: 13px;
+}
+
+.infoLabel {
+  color: #999;
+}
+
+.infoValue {
+  color: #333;
+  font-weight: 500;
+}
+
+.roomEquipment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.equipTag {
+  font-size: 11px;
+  padding: 2px 8px;
+  background: #f3f4f6;
+  color: #6b7280;
+  border-radius: 3px;
+}
+
+.roomCardActions {
+  display: flex;
+  gap: 8px;
+}
+
+.editBtn {
+  flex: 1;
+  padding: 6px 0;
+  background: #eef0ff;
+  color: #6366f1;
+  border-radius: 6px;
+  font-size: 13px;
+  transition: all 0.2s;
+}
+
+.editBtn:hover {
+  background: #6366f1;
+  color: #fff;
+}
+
+.deleteBtn {
+  flex: 1;
+  padding: 6px 0;
+  background: #fee2e2;
+  color: #ef4444;
+  border-radius: 6px;
+  font-size: 13px;
+  transition: all 0.2s;
+}
+
+.deleteBtn:hover {
+  background: #ef4444;
+  color: #fff;
+}
+
+.scheduleSection {
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.scheduleContainer {
+  overflow-x: auto;
+}
+
+.timeHeader {
+  display: flex;
+  border-bottom: 2px solid #e5e7eb;
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 1;
+}
+
+.timeLabelCol {
+  width: 80px;
+  flex-shrink: 0;
+  padding: 12px 0;
+  font-weight: 600;
+  color: #666;
+  font-size: 13px;
+  text-align: center;
+}
+
+.timeSlots {
+  flex: 1;
+  display: flex;
+}
+
+.timeSlot {
+  flex: 1;
+  min-width: 40px;
+  padding: 12px 0;
+  text-align: center;
+  font-size: 12px;
+  color: #999;
+  border-left: 1px solid #f0f0f0;
+}
+
+.scheduleBody {
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.scheduleRow {
+  display: flex;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.roomLabel {
+  width: 80px;
+  flex-shrink: 0;
+  padding: 16px 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #333;
+  text-align: center;
+  background: #f9fafb;
+  border-right: 1px solid #f0f0f0;
+}
+
+.roomTimeline {
+  flex: 1;
+  position: relative;
+  display: flex;
+  height: 48px;
+}
+
+.timelineCell {
+  flex: 1;
+  min-width: 40px;
+  border-left: 1px solid #f8f8f8;
+}
+
+.orderBlock {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.orderBlock:hover {
+  transform: scaleY(1.1);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+}
+
+.queued {
+  background: linear-gradient(135deg, #f59e0b, #f97316);
+}
+
+.playing {
+  background: linear-gradient(135deg, #10b981, #059669);
+}
+
+.completed {
+  background: linear-gradient(135deg, #9ca3af, #6b7280);
+}
+
+.modalOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal {
+  background: #fff;
+  border-radius: 12px;
+  width: 480px;
+  max-width: 90%;
+  max-height: 90vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.modalHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 24px;
+  border-bottom: 1px solid #eee;
+}
+
+.modalHeader h3 {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1a1f36;
+}
+
+.closeBtn {
+  background: none;
+  font-size: 24px;
+  color: #999;
+  line-height: 1;
+  transition: color 0.2s;
+}
+
+.closeBtn:hover {
+  color: #666;
+}
+
+.modalBody {
+  padding: 24px;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.formGroup {
+  margin-bottom: 16px;
+}
+
+.formRow {
+  display: flex;
+  gap: 16px;
+}
+
+.formRow .formGroup {
+  flex: 1;
+}
+
+.formGroup label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #555;
+}
+
+.formInput {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 14px;
+  transition: border-color 0.2s;
+}
+
+.formInput:focus {
+  border-color: #6366f1;
+}
+
+.formTextarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 14px;
+  resize: vertical;
+  transition: border-color 0.2s;
+}
+
+.formTextarea:focus {
+  border-color: #6366f1;
+}
+
+.modalFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 24px;
+  border-top: 1px solid #eee;
+}
+
+.cancelBtn {
+  padding: 8px 20px;
+  background: #f3f4f6;
+  color: #6b7280;
+  border-radius: 6px;
+  font-size: 14px;
+  transition: all 0.2s;
+}
+
+.cancelBtn:hover {
+  background: #e5e7eb;
+}
+
+.submitBtn {
+  padding: 8px 20px;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+
+.submitBtn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+}
